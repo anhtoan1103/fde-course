@@ -1,0 +1,103 @@
+{
+  "tenants": [
+    {
+      "tenant_id": "ten_carbon_bank",
+      "organization_name": "Carbon Bank Vietnam",
+      "segment": "Strategic Regulated & High-Velocity",
+      "deployment_mode": "hcm_coupled",
+      "employee_count": 3400,
+      "acv_usd": 285000,
+      "renewal_window_days": 90,
+      "regulatory_mandates": [
+        "Vietnam Decree 13 (PDPA)",
+        "State Bank of Vietnam (SBV) Circular 09",
+        "48h VN-PaySync Lock Window"
+      ],
+      "active_shadow_workaround": "Carbon_Matrix_Hire_Tracker_v14.xlsm (64% of requisitions reconciled via Friday AM CSV uploads)"
+    },
+    {
+      "tenant_id": "ten_silico_vn",
+      "organization_name": "Silico Offshore Engineering Hub",
+      "segment": "Enterprise HCM Suite (Standalone ATS Prospect)",
+      "deployment_mode": "standalone",
+      "employee_count": 1900,
+      "acv_usd": 135000,
+      "renewal_window_days": 70,
+      "regulatory_mandates": [
+        "Strict US/EU Client Pod Ring-Fencing",
+        "GDPR Chapter V Standard Contractual Clauses"
+      ],
+      "active_shadow_workaround": "1,900 dummy rows injected into hcm_employees by Pragmati AMs to bypass ats_requisitions NOT NULL FKs"
+    }
+  ],
+  "workflow_runs": [
+    {
+      "workflow_run_id": "RUN-2026-001",
+      "tenant_id": "ten_silico_vn",
+      "endpoint": "/api/v1/ats/requisitions/ingest-evaluate",
+      "tenant_mode": "standalone",
+      "http_status": 422,
+      "latency_ms": 42,
+      "ai_cost_usd": 0,
+      "rds_cpu_pct": 29.4,
+      "rds_iops_pct": 22.1,
+      "failure_summary": "ForeignKeyViolation: null value in column 'hcm_position_id' of relation 'ats_requisitions' violates not-null constraint (CLUE-1)"
+    },
+    {
+      "workflow_run_id": "RUN-2026-002",
+      "tenant_id": "ten_silico_vn",
+      "endpoint": "/api/v1/ats/requisitions/ingest-evaluate",
+      "tenant_mode": "standalone_with_dummy_fk",
+      "http_status": 200,
+      "latency_ms": 6840,
+      "ai_cost_usd": 4.12,
+      "rds_cpu_pct": 31.8,
+      "rds_iops_pct": 25.4,
+      "failure_summary": "P99 SLA breach (6,840ms vs 1,200ms budget) and FinOps breach ($4.12 vs $0.08 target); 0% Redis cache hits on re-scored batch (CLUE-2)"
+    },
+    {
+      "workflow_run_id": "RUN-2026-003",
+      "tenant_id": "ten_carbon_bank",
+      "endpoint": "/api/v1/ats/requisitions/ingest-evaluate",
+      "tenant_mode": "hcm_coupled",
+      "http_status": 504,
+      "latency_ms": 7120,
+      "ai_cost_usd": 5.68,
+      "rds_cpu_pct": 34,
+      "rds_iops_pct": 28,
+      "failure_summary": "Friday 15:52 ICT HTTP 504 timeout during AM bulk upload of Carbon_Matrix_Hire_Tracker_v14.xlsm; RDS healthy (CPU 34%, IOPS 28%), uvicorn thread pool 100% starved on sync LLM calls (Disproves RH-1)"
+    }
+  ],
+  "audit_events": [
+    {
+      "event_id": "AUD-90041",
+      "timestamp": "2026-02-27T16:04:12+07:00",
+      "tenant_id": "ten_carbon_bank",
+      "actor": "branch.mgr01@carbonbank.vn",
+      "actor_role": "branch_hiring_manager",
+      "action": "RAG_CONTEXT_RETRIEVAL",
+      "severity": "CRITICAL_SECURITY_BLEED",
+      "detail": "Query for 'Risk Officer salary range' retrieved chunk CHK-CB-EXEC-99 containing confidential 'exec_band_L9' VP Treasury compensation (VND 420M/mo) due to missing RLS and unindexed JSONB metadata in pragmati-pgvector-store (CLUE-3)."
+    },
+    {
+      "event_id": "AUD-90058",
+      "timestamp": "2026-02-27T17:11:45+07:00",
+      "tenant_id": "ten_carbon_bank",
+      "actor": "thao.am@pragmati.io",
+      "actor_role": "pragmati_account_manager",
+      "action": "SHADOW_CSV_RECONCILE",
+      "severity": "OPERATIONAL_DRIFT",
+      "detail": "Patched 27 dual-approved requisitions from 'Carbon_Matrix_Hire_Tracker_v14.xlsm' into ats_requisitions; 3 duplicate candidate IDs manually merged during 4.5-hour unbilled Friday reconciliation session (CLUE-4)."
+    },
+    {
+      "event_id": "AUD-90072",
+      "timestamp": "2026-02-27T21:14:03+07:00",
+      "tenant_id": "ten_silico_vn",
+      "actor": "vp.eng@us-fintech-client.com",
+      "actor_role": "external_guest_interviewer",
+      "action": "SHORTLIST_PACKET_VIEW",
+      "severity": "ACCESS_FRICTION",
+      "detail": "Returned HTTP 403 ERR_HCM_SEAT_REQUIRED on /api/v1/ats/shortlists/SL-882/share-packet because external client interviewer has no row in hcm_employees (Disproves RH-3 bespoke agency CRM hypothesis)."
+    }
+  ]
+}

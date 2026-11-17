@@ -1,0 +1,6 @@
+Year_Label,Calendar_Year,ARR_USD_M,Revenue_USD_M,Cloud_Infra_COGS_USD_M,AI_Inference_COGS_USD_M,Support_Ops_COGS_USD_M,Gross_Profit_USD_M,Gross_Margin_Pct,RnD_Expense_USD_M,Sales_Marketing_USD_M,GnA_Expense_USD_M,EBITDA_USD_M,Total_Customers
+Year -3,2023,8.90,7.80,0.76,0.50,1.12,5.42,69.5,2.85,2.95,1.18,-1.56,98
+Year -2,2024,13.60,12.10,1.22,0.04,1.82,9.02,74.5,3.90,4.15,1.62,-0.65,144
+Year -1,2025,18.40,17.05,1.74,0.14,2.52,12.65,74.2,4.95,5.10,2.15,0.45,186
+Year 0 (Current),2026,22.54,21.47,2.72,0.46,3.95,14.34,66.8,6.45,6.10,2.85,-1.06,214
+Year +1 (Forecast),2027,23.50,23.10,3.15,0.92,4.28,14.75,63.9,6.90,6.25,3.10,-1.50,225

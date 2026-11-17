@@ -1,0 +1,59 @@
+{
+  "window": "2026-Q3 (90-Day Telemetry Sample)",
+  "totalSampledEvents": 120,
+  "slaBudgetsMs": {
+    "p95BudgetMs": 450,
+    "p99BudgetMs": 1200
+  },
+  "tenantKeyJoinConvention": {
+    "description": "PostgreSQL pragmati-core-pg15 and Tech Sandbox (Doc 5.5) key rows by snake_case tenant_id, whereas Zendesk CS/CRM exports also carry external_crm_code. Both columns are included in 4.4a_telemetry_events.csv and 4.4b_support_tickets.csv for direct join compatibility.",
+    "flagshipPilotAliases": [
+      {
+        "tenant_id": "ten_carbon_bank",
+        "external_crm_code": "TEN-CB-001",
+        "finops_ledger_code": "TEN-101",
+        "organization_name": "Carbon Bank",
+        "tenant_mode": "hcm_coupled"
+      },
+      {
+        "tenant_id": "ten_silico_vn",
+        "external_crm_code": "TEN-SIL-002",
+        "finops_ledger_code": "TEN-102",
+        "organization_name": "Silico",
+        "tenant_mode": "standalone"
+      }
+    ]
+  },
+  "observedLatencyByBatchBucket": [
+    {
+      "batchBucket": "1 - 100 items",
+      "p50Ms": 158,
+      "p95Ms": 369,
+      "p99Ms": 518,
+      "timeoutRatePct": 0.2
+    },
+    {
+      "batchBucket": "101 - 250 items",
+      "p50Ms": 405,
+      "p95Ms": 945,
+      "p99Ms": 1710,
+      "timeoutRatePct": 4.6
+    },
+    {
+      "batchBucket": "251+ items (Enterprise Peak)",
+      "p50Ms": 1480,
+      "p95Ms": 2380,
+      "p99Ms": 6840,
+      "timeoutRatePct": 34.8,
+      "correlatedShadowExportRatePct": 78.5
+    }
+  ],
+  "criticalFeatureId": "FEAT-06",
+  "criticalEndpoint": "/api/v1/ats/requisitions/ingest-evaluate",
+  "bottleneckServices": [
+    "ats-workflow-service",
+    "rag-talent-matcher",
+    "pdf-resume-extractor"
+  ],
+  "bottleneckComponent": "pragmati-core-pg15: ats_requisitions, ats_applications -> hcm_positions(position_id), hcm_org_units(org_unit_id)"
+}

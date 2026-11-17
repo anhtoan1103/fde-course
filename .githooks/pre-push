@@ -1,0 +1,62 @@
+#!/bin/sh
+# Blocks a push if the commits being pushed add secrets (API keys, tokens,
+# private keys) or sensitive files (.env, *.pem, ...).
+# Enabled via: git config core.hooksPath .githooks
+# Emergency bypass (only if you're sure it's a false positive): git push --no-verify
+
+# Patterns for secret values (extended regex)
+SECRET_RE='sk-or-v1-[A-Za-z0-9]{20,}'                         # OpenRouter
+SECRET_RE="$SECRET_RE|sk-(ant-|proj-)?[A-Za-z0-9_-]{32,}"       # OpenAI / Anthropic
+SECRET_RE="$SECRET_RE|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}"  # GitHub
+SECRET_RE="$SECRET_RE|AKIA[0-9A-Z]{16}"                          # AWS access key
+SECRET_RE="$SECRET_RE|AIza[0-9A-Za-z_-]{35}"                     # Google API key
+SECRET_RE="$SECRET_RE|xox[abprs]-[A-Za-z0-9-]{10,}"              # Slack
+SECRET_RE="$SECRET_RE|-----BEGIN [A-Z ]*PRIVATE KEY-----"        # Private keys
+SECRET_RE="$SECRET_RE|(api[_-]?key|secret|token|passw(or)?d)[\"']?[[:space:]]*[:=][[:space:]]*[\"'][A-Za-z0-9_/+.=-]{16,}[\"']"  # generic assignments
+
+# File names that should never be pushed
+FILE_RE='(^|/)(\.env(\.[^/]*)?|.*\.pem|.*\.key|.*\.p12|.*\.pfx|id_rsa|id_ed25519|credentials\.json)$'
+FILE_ALLOW_RE='(^|/)\.env\.example$'
+
+ZERO=0000000000000000000000000000000000000000
+fail=0
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$ZERO" ] && continue          # branch deletion
+  if [ "$remote_sha" = "$ZERO" ]; then
+    range="$local_sha --not --remotes"            # new branch: only unpushed commits
+  else
+    range="$remote_sha..$local_sha"
+  fi
+
+  # 1) Sensitive file names
+  bad_files=$(git log --no-color --format= --name-only --diff-filter=AM $range \
+    | sort -u | grep -E "$FILE_RE" | grep -vE "$FILE_ALLOW_RE")
+  if [ -n "$bad_files" ]; then
+    echo "pre-push: blocked - sensitive file(s) in commits being pushed:" >&2
+    echo "$bad_files" | sed 's/^/    /' >&2
+    fail=1
+  fi
+
+  # 2) Secret values in added lines
+  hits=$(git log -p --no-color --format= $range | awk -v pat="$SECRET_RE" '
+    /^\+\+\+ / { file = substr($0, 7); next }
+    /^\+/ && $0 ~ pat {
+      line = substr($0, 2)
+      if (length(line) > 60) line = substr(line, 1, 60) "..."
+      print "    " file ": " line
+    }')
+  if [ -n "$hits" ]; then
+    echo "pre-push: blocked - possible secret(s) in commits being pushed:" >&2
+    echo "$hits" >&2
+    fail=1
+  fi
+done
+
+if [ "$fail" -ne 0 ]; then
+  echo "" >&2
+  echo "Remove the secret, rewrite the commit (e.g. git commit --amend / git reset), and push again." >&2
+  echo "If a real key was committed, treat it as leaked and ask for it to be revoked." >&2
+  exit 1
+fi
+exit 0

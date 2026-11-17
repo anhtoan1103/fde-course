@@ -1,0 +1,8 @@
+feature_id,feature_name,tier,lifecycle_status,active_tenants_2025,adoption_rate_2025_pct,active_tenants_2026,adoption_rate_2026_pct,yoy_adoption_delta_pct,wau_mau_stickiness_2026_pct,uptime_2026_pct,p95_latency_2026_ms,p99_latency_2026_ms,support_tickets_2025,support_tickets_2026_ann,yoy_ticket_growth_pct,tickets_per_active_tenant_2026,mean_mttr_2026_hours,transactional_csat_2025,transactional_csat_2026,market_net_sentiment_2025,market_net_sentiment_2026,ai_cost_per_workflow_run_usd
+FEAT-01,Pragmati PeopleCore (System of Record & Org Master),Core Foundation,active,180,96.9,210,98.1,1.2,78.4,99.96,185,410,1420,1510,6.3,7.2,4.4,4.64,4.61,48,54,0.00
+FEAT-02,VN-PaySync & Statutory Compliance Engine,Core Add-On,active,149,80.1,181,84.6,4.5,64.2,99.94,240,620,1180,1290,9.3,7.1,4.1,4.58,4.55,51,58,0.00
+FEAT-03,TimeGrid & Shift Attendance Kiosk,Mid-Market & Enterprise,active,119,64.2,152,71.0,6.8,86.1,99.91,210,540,960,1085,13.0,7.1,5.3,4.42,4.40,34,39,0.00
+FEAT-04,TalentFlow ATS v1 (Legacy Monolithic Module),HCM Suite Bundled,legacy,92,49.7,82,38.3,-11.4,31.5,99.58,890,2450,1890,2840,50.3,34.6,26.8,3.62,2.88,12,-34,0.00
+FEAT-05,PerfCycle 360 & OKR Workbench,Enterprise Suite,active,83,44.7,113,52.8,8.1,49.0,99.93,265,680,640,735,14.8,6.5,5.8,4.38,4.44,34,39,0.00
+FEAT-06,TalentFlow AI-Native ATS (RAG Matcher & Auto-Screen),Standalone or Suite SKU,beta,0,0.0,18,8.4,8.4,41.2,99.42,2380,6840,115,1680,1360.9,93.3,34.5,3.85,3.04,27,-28,4.12
+FEAT-07,Hexagonal Integration Mesh (Standalone Webhooks & SFTP Adapters),Enterprise & Standalone Platform,planned,0,0.0,0,0.0,0.0,0.0,0.00,0,0,0,0,0.0,0.0,0.0,0.00,0.00,27,-28,0.00

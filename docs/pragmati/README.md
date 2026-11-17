@@ -1,0 +1,61 @@
+# Pragmati — Complete Master Archive (Data Room + Instructor Pack + Spine)
+
+- **Industry:** Enterprise B2B SaaS (Mid-Market & Enterprise Operations)
+- **Export Profile:** `MASTER`
+- **Exported At:** 2026-11-14T11:19:40.952Z
+- **Total Included Files:** 54
+
+## File Manifest
+- `data_room/00_exec_brief/0.1_company_onboarding_memo.md`
+- `data_room/01_commercial/1.1_pnl_5yr.csv`
+- `data_room/01_commercial/1.1_pnl_and_unit_economics.md`
+- `data_room/01_commercial/1.1_unit_economics.csv`
+- `data_room/01_commercial/1.2_pricing_slas_and_risks.md`
+- `data_room/01_commercial/1.2_tier_matrix.json`
+- `data_room/01_commercial/1.3_competitor_matrix.csv`
+- `data_room/01_commercial/1.3_market_and_competitors.md`
+- `data_room/01_commercial/1.4_corporate_strategy_5yr.md`
+- `data_room/02_org_ops/2.1_headcount.csv`
+- `data_room/02_org_ops/2.1_org_structure_and_raci.md`
+- `data_room/02_org_ops/2.2_stakeholder_directory.md`
+- `data_room/02_org_ops/2.2_stakeholders.json`
+- `data_room/02_org_ops/2.3_official_sops_and_triage.md`
+- `data_room/03_product_gov/3.1_feature_catalog_and_roadmap.md`
+- `data_room/03_product_gov/3.1_features.csv`
+- `data_room/03_product_gov/3.2_user_environment_and_flows.md`
+- `data_room/03_product_gov/3.3_brand_trust_and_design_system.md`
+- `data_room/03_product_gov/3.4a_dvf_blank_gate_template.md`
+- `data_room/03_product_gov/3.4b_historical_dvf_year_minus_1.md`
+- `data_room/04_customer_evidence/4.1_voc_governance.md`
+- `data_room/04_customer_evidence/4.2_buyer_and_user_personas.md`
+- `data_room/04_customer_evidence/4.3_yoy_channel_metrics.csv`
+- `data_room/04_customer_evidence/4.3a_telemetry_report.md`
+- `data_room/04_customer_evidence/4.3b_support_report.md`
+- `data_room/04_customer_evidence/4.3c_user_research_digest.md`
+- `data_room/04_customer_evidence/4.3d_market_pulse.md`
+- `data_room/04_customer_evidence/raw_vault/4.4a_telemetry_events.csv`
+- `data_room/04_customer_evidence/raw_vault/4.4a_telemetry_summary.json`
+- `data_room/04_customer_evidence/raw_vault/4.4b_escalation_threads.md`
+- `data_room/04_customer_evidence/raw_vault/4.4b_support_tickets.csv`
+- `data_room/04_customer_evidence/raw_vault/4.4c_interview_transcripts.md`
+- `data_room/04_customer_evidence/raw_vault/4.4c_survey_responses.csv`
+- `data_room/04_customer_evidence/raw_vault/4.4d_public_chatter.json`
+- `data_room/05_tech_sandbox/5.1_architecture_and_lineage.md`
+- `data_room/05_tech_sandbox/5.2a_adr_template.md`
+- `data_room/05_tech_sandbox/5.2b_historical_adr_log.md`
+- `data_room/05_tech_sandbox/5.3_devops_and_finops.md`
+- `data_room/05_tech_sandbox/5.3_tenant_finops_costs.csv`
+- `data_room/05_tech_sandbox/5.4_security_compliance_nfrs.md`
+- `data_room/05_tech_sandbox/sandbox/ai_kit/baseline_prompt_and_rag_config.json`
+- `data_room/05_tech_sandbox/sandbox/ai_kit/golden_eval_dataset.csv`
+- `data_room/05_tech_sandbox/sandbox/ai_kit/golden_eval_dataset.jsonl`
+- `data_room/05_tech_sandbox/sandbox/ai_kit/safety_and_fallback_rules.md`
+- `data_room/05_tech_sandbox/sandbox/application_errors.log`
+- `data_room/05_tech_sandbox/sandbox/openapi.yaml`
+- `data_room/05_tech_sandbox/sandbox/sample_tables.json`
+- `data_room/05_tech_sandbox/sandbox/schema_and_seed.sql`
+- `data_room/05_tech_sandbox/sandbox/service_stub.py`
+- `instructor_pack/canon.json`
+- `instructor_pack/similar_businesses_research.json`
+- `instructor_pack/layer1_canonical_spine.json`
+- `instructor_pack/consistency_audit_report.json`

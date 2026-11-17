@@ -1,0 +1,131 @@
+{
+  "stakeholders": [
+    {
+      "id": "SH-1",
+      "name": "Minh-Anh Nguyen",
+      "role": "VP of Product & AI Transformation",
+      "orgType": "internal",
+      "organizationName": "Pragmati",
+      "department": "Product Management",
+      "authorityLevel": "executive",
+      "departmentalKpis": [
+        "Launch AI-Native ATS GA by Q3 2026",
+        "Unlock $1.8M standalone ATS & expansion ARR",
+        "Prove FDE repeatability across Carbon Bank and Silico within 10 weeks"
+      ],
+      "observableStance": "champion",
+      "technicalLiteracy": "medium"
+    },
+    {
+      "id": "SH-2",
+      "name": "Duc Tran",
+      "role": "Principal Platform Architect",
+      "orgType": "internal",
+      "organizationName": "Pragmati",
+      "department": "Core Platform Engineering",
+      "authorityLevel": "director",
+      "departmentalKpis": [
+        "Zero defects during monthly Core HCM payroll lock windows",
+        "Core PostgreSQL schema stability",
+        "API P95 latency under 450ms"
+      ],
+      "observableStance": "skeptic",
+      "technicalLiteracy": "high"
+    },
+    {
+      "id": "SH-3",
+      "name": "Linh Pham",
+      "role": "Head of Account Management & Customer Success",
+      "orgType": "internal",
+      "organizationName": "Pragmati",
+      "department": "Customer Success & Services",
+      "authorityLevel": "director",
+      "departmentalKpis": [
+        "Maintain Enterprise GRR above 91%",
+        "CSAT score > 4.3/5.0",
+        "Protect 28-person Account Management headcount budget"
+      ],
+      "observableStance": "blocker",
+      "technicalLiteracy": "low"
+    },
+    {
+      "id": "SH-4",
+      "name": "Hoang Le",
+      "role": "Chief Information & Security Officer (CTO/CISO)",
+      "orgType": "client",
+      "organizationName": "Carbon Bank",
+      "department": "Enterprise Technology & InfoSec",
+      "authorityLevel": "executive",
+      "departmentalKpis": [
+        "100% compliance with Vietnam Decree 13 (PDPA) and State Bank of Vietnam (SBV) audit mandates",
+        "Strict RBAC and row-level data isolation",
+        "Zero unauthorized PII or compensation egress to external LLM APIs"
+      ],
+      "observableStance": "skeptic",
+      "technicalLiteracy": "high"
+    },
+    {
+      "id": "SH-5",
+      "name": "Thao Vu",
+      "role": "Director of Talent & HR Operations",
+      "orgType": "client",
+      "organizationName": "Carbon Bank",
+      "department": "Human Resources",
+      "authorityLevel": "director",
+      "departmentalKpis": [
+        "Reduce corporate Time-to-Offer from 46 days to 24 days",
+        "Eliminate manual pre-payroll new-hire data entry errors",
+        "Automate dual Branch-Manager and Risk-Committee hiring sign-offs"
+      ],
+      "observableStance": "champion",
+      "technicalLiteracy": "medium"
+    },
+    {
+      "id": "SH-6",
+      "name": "Khanh Bui",
+      "role": "Lead Recruitment Operations Coordinator",
+      "orgType": "client",
+      "organizationName": "Carbon Bank",
+      "department": "Talent Acquisition Operations",
+      "authorityLevel": "operator",
+      "departmentalKpis": [
+        "100% Friday batch handoff accuracy to Core Banking Payroll",
+        "Requisition approval SLA tracking across 42 bank branches"
+      ],
+      "observableStance": "skeptic",
+      "technicalLiteracy": "medium"
+    },
+    {
+      "id": "SH-7",
+      "name": "Jason Dang",
+      "role": "Chief Technology Officer",
+      "orgType": "client",
+      "organizationName": "Silico",
+      "department": "Platform & Internal Tooling",
+      "authorityLevel": "executive",
+      "departmentalKpis": [
+        "Sub-500ms event-driven webhooks into Silico's proprietary Bench-Allocation ERP",
+        "Strict logical data isolation between competing US/EU offshore client pods",
+        "Zero dependency on Pragmati Core HCM modules"
+      ],
+      "observableStance": "neutral",
+      "technicalLiteracy": "high"
+    },
+    {
+      "id": "SH-8",
+      "name": "Mai Truong",
+      "role": "Director of Offshore Talent Delivery",
+      "orgType": "client",
+      "organizationName": "Silico",
+      "department": "Talent Supply & Fulfillment",
+      "authorityLevel": "director",
+      "departmentalKpis": [
+        "Place 180+ billable engineers per quarter for foreign enterprise clients",
+        "Compress JD-to-shortlist turnaround from 5 days to under 4 hours",
+        "Enable external foreign client hiring managers to review anonymized shortlists"
+      ],
+      "observableStance": "champion",
+      "technicalLiteracy": "medium"
+    }
+  ]
+}

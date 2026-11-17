@@ -1,0 +1,8 @@
+Feature_ID,Feature_Name,Tier,Lifecycle_Status,Release_Timing,Current_Adoption_Pct,YoY_Adoption_Delta_Pct
+FEAT-01,Pragmati PeopleCore (System of Record & Org Master),Core Foundation,active,Year -3,98.1,1.2
+FEAT-02,VN-PaySync & Statutory Compliance Engine,Core Add-On,active,Year -3,84.6,4.5
+FEAT-03,TimeGrid & Shift Attendance Kiosk,Mid-Market & Enterprise,active,Year -2,71,6.8
+FEAT-04,TalentFlow ATS v1 (Legacy Monolithic Module),HCM Suite Bundled,legacy,Year -3,38.3,-11.4
+FEAT-05,PerfCycle 360 & OKR Workbench,Enterprise Suite,active,Year -2,52.8,8.1
+FEAT-06,TalentFlow AI-Native ATS (RAG Matcher & Auto-Screen),Standalone or Suite SKU,beta,Year -1,8.4,8.4
+FEAT-07,Hexagonal Integration Mesh (Standalone Webhooks & SFTP Adapters),Enterprise & Standalone Platform,planned,Year 0 (Current),0,0

@@ -1,0 +1,184 @@
+{
+  "posts": [
+    {
+      "post_id": "POST-01",
+      "source": "G2 Review",
+      "posted_at": "2026-03-19",
+      "author_persona": "HR Operations Manager, 1,200-employee Vietnam Bank",
+      "sentiment": "mixed",
+      "module_mentioned": "PeopleCore & VN-PaySync vs. TalentFlow ATS",
+      "rating_if_review": 3,
+      "body": "VN-PaySync and PeopleCore are honestly best-in-class for Vietnam statutory compliance and local payroll runs. Unfortunately, TalentFlow ATS feels bolted onto a 2021 HR database—if you need matrix approvals (like Branch + Risk Committee), you end up maintaining an Excel macro tracker and praying your Account Manager patches CSVs cleanly on Fridays."
+    },
+    {
+      "post_id": "POST-02",
+      "source": "Reddit",
+      "posted_at": "2026-03-27",
+      "author_persona": "r/hrtech_sea — Senior TA Lead at HCMC Offshore Hub",
+      "sentiment": "negative",
+      "module_mentioned": "TalentFlow AI-Native ATS (FEAT-06)",
+      "rating_if_review": null,
+      "body": "Anyone else trialing Pragmati's new AI ATS beta? Their sales team pitched $0.08/eval standalone ATS, then our engineering team caught them injecting fake employee rows into Core HCM tables just to bypass foreign-key errors—AND external client hiring managers get HTTP 403 on candidate links unless they hold a paid HCM seat. Might just switch to HirePulse AI."
+    },
+    {
+      "post_id": "POST-03",
+      "source": "HackerNews",
+      "posted_at": "2026-04-04",
+      "author_persona": "Staff Platform Engineer (Vietnam SaaS)",
+      "sentiment": "negative",
+      "module_mentioned": "RAG Talent Matcher / FastAPI Architecture",
+      "rating_if_review": null,
+      "body": "Classic B2B SaaS AI wrapper anti-pattern we just saw in a vendor eval: vendor put an uncached LangChain RAG call synchronously inside their FastAPI request handler. Uploading >25 CVs starves all uvicorn workers and throws 504s at 6.8s P99, while everyone blames Postgres RDS IOPS. Even worse, they shoved tenant_id into an unindexed pgvector JSONB column without Postgres RLS."
+    },
+    {
+      "post_id": "POST-04",
+      "source": "Community Slack",
+      "posted_at": "2026-04-11",
+      "author_persona": "VN-Tech-CTOs Slack (#infosec-decree13)",
+      "sentiment": "negative",
+      "module_mentioned": "TalentFlow AI pgvector Search",
+      "rating_if_review": null,
+      "body": "PSA for anyone in banking/fintech running RAG HR search under Vietnam Decree 13: check whether your vendor filters vector embeddings BEFORE top-K similarity retrieval. Just heard of a local HCM suite leaking L9 executive salary bands to branch managers because metadata filtering ran post-query."
+    },
+    {
+      "post_id": "POST-05",
+      "source": "G2 Review",
+      "posted_at": "2026-04-14",
+      "author_persona": "People Director, 350-employee Manufacturing Co.",
+      "sentiment": "positive",
+      "module_mentioned": "PeopleCore, TimeGrid & VN-PaySync",
+      "rating_if_review": 4.5,
+      "body": "Switched off spreadsheets to Pragmati PeopleCore + TimeGrid attendance kiosks last year. Zero payroll lock misses across 12 consecutive monthly runs and great local tax updates. Haven't touched their ATS module yet."
+    },
+    {
+      "post_id": "POST-06",
+      "source": "Reddit",
+      "posted_at": "2026-04-17",
+      "author_persona": "r/recruitingops — Technical Recruiter, Da Nang",
+      "sentiment": "negative",
+      "module_mentioned": "PDF Resume Extractor",
+      "rating_if_review": null,
+      "body": "Thought our ATS AI couldn't read Vietnamese diacritics because senior devs kept getting 35-45% match scores. Turned out the vendor's PDF parser literally truncates CVs at 4,096 characters before calling the LLM! Tested it with an all-English 3-page CV and it still chopped off the guy's last 4 years of Kubernetes work."
+    },
+    {
+      "post_id": "POST-07",
+      "source": "Community Slack",
+      "posted_at": "2026-04-19",
+      "author_persona": "SEA-HRIS-Admins (#vendor-rants)",
+      "sentiment": "negative",
+      "module_mentioned": "TalentFlow ATS v1",
+      "rating_if_review": null,
+      "body": "Why is Pragmati's Account Management team spending their Friday afternoons manually uploading our Excel recruitment sheets into Postgres? Because TalentFlow still forces a hard Core HCM position budget ID before you can even open a req. Great CS people, broken data model."
+    },
+    {
+      "post_id": "POST-08",
+      "source": "G2 Review",
+      "posted_at": "2026-04-21",
+      "author_persona": "VP People, 600-person Retail Group",
+      "sentiment": "mixed",
+      "module_mentioned": "PerfCycle 360 & TalentFlow",
+      "rating_if_review": 3.5,
+      "body": "PerfCycle OKRs and Core HCM are super clean compared to SAP SuccessFactors' clunky UI and 18-month SI rollouts. But TalentFlow ATS times out constantly on Friday afternoons and won't let non-HR hiring managers review candidates without a paid seat."
+    },
+    {
+      "post_id": "POST-09",
+      "source": "HackerNews",
+      "posted_at": "2026-04-23",
+      "author_persona": "FinOps Architect",
+      "sentiment": "negative",
+      "module_mentioned": "AI SaaS Unit Economics",
+      "rating_if_review": null,
+      "body": "Seeing multiple mid-market B2B SaaS vendors compress their own gross margins from ~74% down to mid-60s this year because they bolted uncached frontier LLM calls onto synchronous CRUD endpoints. At ~$4 per bulk batch run vs $0.08 list price, every power-user filter click destroys unit economics."
+    },
+    {
+      "post_id": "POST-10",
+      "source": "Community Slack",
+      "posted_at": "2026-04-25",
+      "author_persona": "Vietnam-Startup-Ops (#talent-tools)",
+      "sentiment": "mixed",
+      "module_mentioned": "Pragmati vs. HirePulse AI vs. BambooHR",
+      "rating_if_review": null,
+      "body": "For <300 heads, BambooHR or Base.vn is fine. Above 1,000 heads in Vietnam with SBV/PDPA rules, HirePulse AI lacks payroll/RBAC governance and Workday is $500K+ overkill. Pragmati owns that sweet spot IF they ever fix their standalone ATS API latency."
+    },
+    {
+      "post_id": "POST-11",
+      "source": "G2 Review",
+      "posted_at": "2026-04-27",
+      "author_persona": "CISO, Financial Services (HCMC)",
+      "sentiment": "negative",
+      "module_mentioned": "TalentFlow AI Beta",
+      "rating_if_review": 2,
+      "body": "Core HCM meets our audit expectations, which makes the TalentFlow AI beta shocking: raw CCCD/National ID headers sent unredacted to external LLM APIs, no immutable approval trail when CSV workarounds are used, and zero row-level vector isolation."
+    },
+    {
+      "post_id": "POST-12",
+      "source": "Reddit",
+      "posted_at": "2026-04-29",
+      "author_persona": "r/softwarearchitecture — Backend Lead",
+      "sentiment": "mixed",
+      "module_mentioned": "Monolith-to-Hexagonal Migration",
+      "rating_if_review": null,
+      "body": "When your legacy ATS table has NOT NULL foreign keys to Core Payroll position budgets, you can't sell it standalone without an Anti-Corruption Layer / Hexagonal Ports & Adapters. Otherwise your CS org ends up inserting 1,900 phantom employees just to pass integration tests."
+    },
+    {
+      "post_id": "POST-13",
+      "source": "Community Slack",
+      "posted_at": "2026-05-01",
+      "author_persona": "SEA-SaaS-CS (#cs-burnout)",
+      "sentiment": "negative",
+      "module_mentioned": "Pragmati Account Management",
+      "rating_if_review": null,
+      "body": "Heard Pragmati's AM team is burning 300+ unbilled hours a month cleaning client Excel macros every Friday to mask missing matrix workflows. No wonder they're spinning up a Forward Deployed Engineering task force."
+    },
+    {
+      "post_id": "POST-14",
+      "source": "G2 Review",
+      "posted_at": "2026-05-02",
+      "author_persona": "HRIS Lead, 480-employee Tech Firm",
+      "sentiment": "positive",
+      "module_mentioned": "Pragmati PeopleCore",
+      "rating_if_review": 4.5,
+      "body": "Core HR, org charts, and statutory Vietnam payroll updates work without drama. Would rate 5 stars if their recruiting module actually supported external interviewer guest links."
+    },
+    {
+      "post_id": "POST-15",
+      "source": "Reddit",
+      "posted_at": "2026-05-03",
+      "author_persona": "r/citrix — Enterprise VDI Admin",
+      "sentiment": "negative",
+      "module_mentioned": "Pragmati React Workbench",
+      "rating_if_review": null,
+      "body": "Banking users on locked-down Citrix VDI keep getting session drops because our HR vendor's ATS triggers a synchronous 6.8-second blocking POST call when scoring PDFs. Move it to an async Redis queue with polling/SSE already!"
+    },
+    {
+      "post_id": "POST-16",
+      "source": "Community Slack",
+      "posted_at": "2026-05-04",
+      "author_persona": "VN-AI-Builders (#rag-in-prod)",
+      "sentiment": "mixed",
+      "module_mentioned": "RAG Resume Matching",
+      "rating_if_review": null,
+      "body": "PSA: Stop re-embedding and re-scoring entire 150-CV pipelines on every UI filter toggle. Hash the parsed PDF + rubric in Redis, run deterministic SQL/skill pre-filtering first, and only send the top 15 candidates to a tiered LLM."
+    },
+    {
+      "post_id": "POST-17",
+      "source": "G2 Review",
+      "posted_at": "2026-05-05",
+      "author_persona": "Talent Delivery Lead, 1,900-engineer Outsourcing Firm",
+      "sentiment": "negative",
+      "module_mentioned": "TalentFlow AI-Native ATS",
+      "rating_if_review": 2,
+      "body": "Promised sub-4-hour offshore shortlists and clean client-pod isolation. Instead we hit 504 timeouts, truncated senior CVs, HTTP 403s for foreign client reviewers, and cross-pod candidate leakage in vector search. Fixing it in a 10-week FDE sprint is their last shot before we build in-house."
+    },
+    {
+      "post_id": "POST-18",
+      "source": "HackerNews",
+      "posted_at": "2026-05-06",
+      "author_persona": "Enterprise SaaS PM",
+      "sentiment": "mixed",
+      "module_mentioned": "Seat-Gated Collaboration Traps",
+      "rating_if_review": null,
+      "body": "Funny how many 'vertical feature gaps' reported by CS teams turn out to be simple seat-gating bugs. External reviewers don't need a custom CRM or compliance engine—they just need a scoped, expiring tokenized link that doesn't require an employee record in Core HR."
+    }
+  ]
+}

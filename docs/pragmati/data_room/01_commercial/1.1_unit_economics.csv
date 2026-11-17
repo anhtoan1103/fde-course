@@ -1,0 +1,4 @@
+Segment,Customer_Count,ACV_USD,CAC_USD,CAC_Payback_Months,LTV_USD,LTV_to_CAC_Ratio,GRR_Pct,NRR_Pct,Custom_Work_Gross_Margin_Floor_Pct
+Mid-Market Core HCM,145,64000,72000,16.9,318000,4.42,86.5,103.2,65
+Enterprise HCM Suite,55,166000,215000,23.3,945000,4.4,92.4,108.5,65
+Strategic Regulated & High-Velocity,14,295000,420000,26.8,1720000,4.1,94,111,65

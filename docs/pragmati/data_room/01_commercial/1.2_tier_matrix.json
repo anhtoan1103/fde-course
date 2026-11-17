@@ -1,0 +1,260 @@
+{
+  "metadata": {
+    "company": "Pragmati",
+    "documentId": "1.2_tier_matrix",
+    "calendarYear": 2026,
+    "yearLabel": "Year 0 (Current)",
+    "currency": "USD",
+    "totalArrUsd": 22540000,
+    "recognizedRevenueUsd": 21470000,
+    "totalCustomers": 214,
+    "grossMarginFloorPct": 65.0,
+    "currentBlendedGrossMarginPct": 66.8,
+    "forecast2027GrossMarginPct": 63.9
+  },
+  "commercialTiers": [
+    {
+      "tierId": "TIER-MM-HCM",
+      "tierName": "Mid-Market Core HCM",
+      "targetHeadcountBand": "250-1000",
+      "customerCount": 145,
+      "averageAcvUsd": 64000,
+      "totalSegmentArrUsd": 9280000,
+      "pepmRangeUsd": {
+        "min": 7.5,
+        "max": 10.5
+      },
+      "platformFeeUsd": 8000,
+      "includedModules": [
+        "FEAT-01",
+        "FEAT-02",
+        "FEAT-04"
+      ],
+      "implementationFeeRule": {
+        "pctOfFirstYearAcv": 15.0,
+        "minimumFeeUsd": 9600,
+        "targetServicesToAcvRatio": {
+          "min": 0.15,
+          "max": 0.25
+        },
+        "changeOrderHourlyRateUsd": 165
+      },
+      "unitEconomics": {
+        "cacUsd": 72000,
+        "paybackMonths": 16.9,
+        "ltvUsd": 318000,
+        "ltvCacRatio": 4.42,
+        "grrPct": 86.5,
+        "nrrPct": 103.2
+      },
+      "limitsAndSla": {
+        "monthlyAiEvalQuota": 250,
+        "uptimeTargetPct": 99.5,
+        "budgetP95Ms": 600,
+        "budgetP99Ms": 1500,
+        "dataResidency": "Vietnam Regional Shared Multi-Tenant"
+      }
+    },
+    {
+      "tierId": "TIER-ENT-HCM",
+      "tierName": "Enterprise HCM Suite",
+      "targetHeadcountBand": "1000-5000",
+      "customerCount": 55,
+      "averageAcvUsd": 166000,
+      "totalSegmentArrUsd": 9130000,
+      "pepmRangeUsd": {
+        "min": 9.0,
+        "max": 13.5
+      },
+      "platformFeeUsd": 22000,
+      "includedModules": [
+        "FEAT-01",
+        "FEAT-02",
+        "FEAT-03",
+        "FEAT-04",
+        "FEAT-05"
+      ],
+      "implementationFeeRule": {
+        "pctOfFirstYearAcv": 30.0,
+        "minimumFeeUsd": 40000,
+        "targetServicesToAcvRatio": {
+          "min": 0.25,
+          "max": 0.4
+        },
+        "changeOrderHourlyRateUsd": 240
+      },
+      "unitEconomics": {
+        "cacUsd": 215000,
+        "paybackMonths": 23.3,
+        "ltvUsd": 945000,
+        "ltvCacRatio": 4.4,
+        "grrPct": 92.4,
+        "nrrPct": 108.5
+      },
+      "limitsAndSla": {
+        "monthlyAiEvalQuota": 1000,
+        "uptimeTargetPct": 99.9,
+        "budgetP95Ms": 450,
+        "budgetP99Ms": 1200,
+        "dataResidency": "Vietnam Dedicated Schema + SAML/SCIM + Payroll Lock Protection"
+      }
+    },
+    {
+      "tierId": "TIER-STRAT-REG",
+      "tierName": "Strategic Regulated & High-Velocity",
+      "targetHeadcountBand": "2500+",
+      "customerCount": 14,
+      "averageAcvUsd": 295000,
+      "totalSegmentArrUsd": 4130000,
+      "pepmRangeUsd": {
+        "min": 12.0,
+        "max": 16.0
+      },
+      "platformFeeUsd": 45000,
+      "includedModules": [
+        "FEAT-01",
+        "FEAT-02",
+        "FEAT-03",
+        "FEAT-04",
+        "FEAT-05",
+        "FEAT-06",
+        "FEAT-07"
+      ],
+      "implementationFeeRule": {
+        "pctOfFirstYearAcv": 40.0,
+        "minimumFeeUsd": 85000,
+        "targetServicesToAcvRatio": {
+          "min": 0.35,
+          "max": 0.6
+        },
+        "changeOrderHourlyRateUsd": 265
+      },
+      "unitEconomics": {
+        "cacUsd": 420000,
+        "paybackMonths": 26.8,
+        "ltvUsd": 1720000,
+        "ltvCacRatio": 4.1,
+        "grrPct": 94.0,
+        "nrrPct": 111.0
+      },
+      "limitsAndSla": {
+        "monthlyAiEvalQuota": 5000,
+        "uptimeTargetPct": 99.9,
+        "budgetP95Ms": 450,
+        "budgetP99Ms": 1200,
+        "dataResidency": "Vietnam Decree 13 / SBV Isolated VPC + Contractual RBAC Warranty"
+      }
+    },
+    {
+      "tierId": "SKU-ATS-STANDALONE",
+      "tierName": "TalentFlow AI-Native ATS (Standalone / Expansion SKU)",
+      "targetHeadcountBand": "500-3000",
+      "customerCount": 18,
+      "averageAcvUsd": 90000,
+      "totalSegmentArrUsd": null,
+      "pepmRangeUsd": null,
+      "platformFeeUsd": 48000,
+      "requisitionPackPricingUsd": 1800,
+      "includedModules": [
+        "FEAT-06",
+        "FEAT-07"
+      ],
+      "implementationFeeRule": {
+        "pctOfFirstYearAcv": 20.0,
+        "minimumFeeUsd": 25000,
+        "targetServicesToAcvRatio": {
+          "min": 0.18,
+          "max": 0.3
+        },
+        "changeOrderHourlyRateUsd": 240
+      },
+      "finopsAndMarginStatus": {
+        "commercialAssumptionAiCostPerEvalUsd": 0.08,
+        "actualAiCostPerWorkflowRunUsd": 4.12,
+        "monthlyBetaTokenSpendUsd": 38400,
+        "annualizedBetaTokenSpendUsd": 460800,
+        "currentGrossMarginPct": 19.4,
+        "marginFloorViolationPctPoints": -45.6,
+        "gaReleaseFinopsGateMaxCostPerRunUsd": 0.12
+      },
+      "limitsAndSla": {
+        "monthlyAiEvalQuota": 1500,
+        "overagePerEvalUsd": 0.25,
+        "uptimeTargetPct": 99.9,
+        "budgetP95Ms": 450,
+        "budgetP99Ms": 1200,
+        "dataResidency": "Sub-Tenant Client Pod Isolation + External Client Shortlist Access"
+      }
+    }
+  ],
+  "slaPerformanceAndPenalties": {
+    "baselineYear0Metrics": {
+      "uptimeTargetPct": 99.9,
+      "actualUptimePct": 99.42,
+      "budgetP95Ms": 450,
+      "actualP95Ms": 2380,
+      "budgetP99Ms": 1200,
+      "actualP99Ms": 6840,
+      "status": "CRITICAL_BREACH"
+    },
+    "creditTiers": [
+      {
+        "condition": "uptime >= 99.50% and < 99.90%",
+        "monthlyInvoiceCreditPct": 10.0,
+        "payrollLockWindowMultiplier": 2.0
+      },
+      {
+        "condition": "uptime >= 99.00% and < 99.50% (current 99.42% run-rate)",
+        "monthlyInvoiceCreditPct": 15.0,
+        "payrollLockWindowMultiplier": 2.0
+      },
+      {
+        "condition": "uptime < 99.00% OR P99 latency > 3600ms sustained >= 4h",
+        "monthlyInvoiceCreditPct": 25.0,
+        "payrollLockWindowMultiplier": 2.0
+      }
+    ],
+    "monthlyCreditCapStandardPct": 25.0,
+    "monthlyCreditCapPayrollLockBreachPct": 50.0,
+    "theoreticalMonthlyLiabilityExposureUsd": 198900
+  },
+  "pilotAndPipelineExposure": {
+    "immediatePilotAcvAtRiskUsd": 420000,
+    "standaloneExpansionPipelineTargetUsd": 1800000,
+    "pilots": [
+      {
+        "organizationName": "Carbon Bank",
+        "mode": "Core HCM + Regulated Banking ATS Uplift",
+        "employeeCount": 3400,
+        "contractValueUsd": 285000,
+        "renewalWindowDays": 90,
+        "commercialGateCriteria": [
+          "100% Vietnam Decree 13 (PDPA) & State Bank of Vietnam (SBV) InfoSec audit sign-off",
+          "Verified RBAC isolation across internal bank compensation tiers",
+          "Automate dual Branch-Manager and Risk-Committee hiring sign-offs (reduce Time-to-Offer from 46 to 24 days)",
+          "Zero-defect pre-payroll synchronization during monthly Core HCM lock windows"
+        ]
+      },
+      {
+        "organizationName": "Silico",
+        "mode": "Standalone ATS via External ERP Webhooks",
+        "employeeCount": 1900,
+        "contractValueUsd": 135000,
+        "renewalWindowDays": 70,
+        "commercialGateCriteria": [
+          "Zero dependency on Pragmati Core HCM licensing or provisioning",
+          "Sub-500ms event-driven webhooks into Silico proprietary Bench-Allocation ERP",
+          "Strict logical isolation between competing US/EU offshore client pods",
+          "Frictionless anonymized shortlist packet access for external foreign client hiring managers"
+        ]
+      }
+    ],
+    "supportAndOnboardingCostEscalation": {
+      "accountManagementHeadcount": 28,
+      "priorYearSupportOpsCostUsd": 2520000,
+      "annualSupportOpsCostUsd": 3950000,
+      "forecast2027SupportOpsCostUsd": 4280000,
+      "supportOpsPctOfRevenue": 18.4
+    }
+  }
+}

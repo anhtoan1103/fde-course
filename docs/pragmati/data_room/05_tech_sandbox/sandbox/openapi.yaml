@@ -1,0 +1,350 @@
+openapi: 3.1.0
+info:
+  title: Pragmati TalentFlow ATS & RAG Matcher API (Sandbox v1.4)
+  version: 2026.1.0
+  description: >
+    Production-mirror API contract for `ats-workflow-service` and `rag-talent-matcher`.
+    Exposes current monolithic coupling to `pragmati-core-pg15` (`hcm_positions`, `hcm_org_units`),
+    synchronous LLM scoring bottlenecks on `/api/v1/ats/requisitions/ingest-evaluate`,
+    `hcm_employees` seat-gated candidate packet sharing, and unindexed JSONB pgvector search.
+servers:
+  - url: https://api.vn-hcm-1.pragmati.io
+    description: Vietnam Decree 13 Primary Production Cluster (Ho Chi Minh City)
+  - url: http://localhost:8080
+    description: Local FDE Runnable Sandbox
+security:
+  - BearerAuth: []
+paths:
+  /api/v1/ats/requisitions/ingest-evaluate:
+    post:
+      operationId: ingestAndEvaluateRequisitionBatch
+      summary: Synchronously create/update requisition, extract PDF resumes, and run LLM RAG evaluation
+      description: >
+        Legacy beta endpoint (ADR-2025-019). Executes relational insert into `ats_requisitions`,
+        slices PDF text to 4,096 chars (`pdf-resume-extractor`), queries `candidate_skill_chunks`
+        in `pragmati-pgvector-store`, and invokes frontier LLM synchronously inside the FastAPI worker thread.
+        SLA Targets: P95 <= 450ms, P99 <= 1200ms, AI Cost <= $0.08/run.
+        Observed Year 0 Telemetry: P95 = 2380ms, P99 = 6840ms, Cost = $4.12/run.
+      parameters:
+        - name: X-Tenant-ID
+          in: header
+          required: true
+          schema:
+            type: string
+          example: ten_silico_vn
+        - name: X-Tenant-Mode
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [hcm_coupled, standalone]
+        - name: X-Client-Pod-ID
+          in: header
+          required: false
+          description: Optional sub-tenant ring-fence identifier for agency/offshore pods (e.g., Silico)
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IngestEvaluateRequest'
+      responses:
+        '200':
+          description: Synchronous ingestion and RAG evaluation completed
+          headers:
+            X-RateLimit-Limit:
+              schema:
+                type: integer
+                example: 30
+            X-FinOps-Token-Burn-USD:
+              schema:
+                type: number
+                example: 4.12
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestEvaluateResponse'
+        '422':
+          description: >
+            Relational Integrity / ForeignKeyViolation. Triggered 100% of the time when
+            `X-Tenant-Mode=standalone` omits valid `hcm_position_id` or `hcm_org_unit_id` in `pragmati-core-pg15`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          description: Tenant rate limit or FinOps token circuit-breaker exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '504':
+          description: >
+            Gateway Timeout (>6000ms). Common on batches >25 CVs or Friday 14:00-17:30 ICT
+            shadow CSV reconciliation bursts when uvicorn workers starve on synchronous LLM calls.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/ats/candidates/semantic-search:
+    post:
+      operationId: searchCandidateSkillChunks
+      summary: Query `pragmati-pgvector-store` for matching candidate chunks and historical comp benchmarks
+      description: >
+        Executes cosine similarity against `candidate_skill_chunks`. WARNING (CLUE-3): Current
+        production implementation relies on post-retrieval prompt instructions rather than
+        indexed SQL/RLS metadata pre-filtering on `tenant_id`, `confidentiality_tier`, and `client_pod_id`.
+      parameters:
+        - name: X-Tenant-ID
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SemanticSearchRequest'
+      responses:
+        '200':
+          description: Top-K vector chunks returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SemanticSearchResponse'
+  /api/v1/ats/shortlists/{shortlistId}/share-packet:
+    get:
+      operationId: getSharedShortlistPacket
+      summary: Retrieve candidate evaluation packet for hiring manager or external client review
+      description: >
+        Legacy ADR-2022-014 requires caller's JWT `sub` to resolve to an active paid seat in
+        `hcm_employees(employee_id)`. External guest reviewers (Silico US/EU clients) and
+        non-HR matrix approvers (Carbon Bank Risk Committee) receive HTTP 403.
+      parameters:
+        - name: shortlistId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: reviewer_employee_id
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Shortlist packet payload
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  shortlist_id:
+                    type: string
+                  candidates:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/EvaluatedCandidate'
+        '403':
+          description: Seat-Gating Access Denied (`ERR_HCM_SEAT_REQUIRED`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/ats/approvals/reconcile-csv:
+    post:
+      operationId: reconcileShadowApprovalCsv
+      summary: Internal AM concierge batch endpoint used to patch Friday offline matrix sign-offs
+      description: >
+        Used by Pragmati Account Managers every Friday afternoon to upload exported CSVs from
+        `Carbon_Matrix_Hire_Tracker_v14.xlsm` because `ats_requisitions` only supports a single
+        linear `reporting_manager_id`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CsvReconcileRequest'
+      responses:
+        '200':
+          description: Reconciled rows patched into `ats_requisitions`
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  patched_count:
+                    type: integer
+                  payroll_lock_conflict:
+                    type: boolean
+        '409':
+          description: Blocked by 48-hour `VN-PaySync` Core HCM payroll lock window
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    IngestEvaluateRequest:
+      type: object
+      required:
+        - requisition_code
+        - job_title
+        - jd_text
+        - candidates
+      properties:
+        requisition_code:
+          type: string
+          example: REQ-CB-2026-089
+        hcm_position_id:
+          type: [string, 'null']
+          description: Required NOT NULL in `pragmati-core-pg15` legacy schema; null in standalone callers
+          example: POS-CB-4410
+        hcm_org_unit_id:
+          type: [string, 'null']
+          example: ORG-CB-RISK-02
+        reporting_manager_id:
+          type: [string, 'null']
+          description: Single linear approver FK; cannot express Branch + Risk Committee dual matrix
+          example: EMP-CB-0102
+        job_title:
+          type: string
+          example: Senior Operational Risk Officer
+        jd_text:
+          type: string
+        candidates:
+          type: array
+          maxItems: 150
+          items:
+            type: object
+            required:
+              - candidate_ext_id
+              - full_name
+              - raw_resume_text
+            properties:
+              candidate_ext_id:
+                type: string
+              full_name:
+                type: string
+              raw_resume_text:
+                type: string
+                description: Full extracted PDF text; legacy extractor slices to 4,096 chars pre-LLM
+    IngestEvaluateResponse:
+      type: object
+      properties:
+        workflow_run_id:
+          type: string
+        requisition_id:
+          type: string
+        latency_ms:
+          type: integer
+        ai_cost_usd:
+          type: number
+        cache_hit_ratio:
+          type: number
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvaluatedCandidate'
+    EvaluatedCandidate:
+      type: object
+      properties:
+        candidate_ext_id:
+          type: string
+        match_score:
+          type: number
+          minimum: 0
+          maximum: 1
+        confidence_band:
+          type: string
+          enum: [HIGH_AUTO_SHORTLIST, MEDIUM_HITL_REVIEW, LOW_MANUAL_TRIAGE]
+        extracted_years_exp:
+          type: number
+        rationale_summary:
+          type: string
+        truncated_at_4096_chars:
+          type: boolean
+    SemanticSearchRequest:
+      type: object
+      required:
+        - query_text
+        - top_k
+      properties:
+        query_text:
+          type: string
+        top_k:
+          type: integer
+          default: 12
+        caller_role:
+          type: string
+          example: branch_hiring_manager
+        caller_client_pod_id:
+          type: [string, 'null']
+          example: pod_us_fintech_alpha
+    SemanticSearchResponse:
+      type: object
+      properties:
+        chunks:
+          type: array
+          items:
+            type: object
+            properties:
+              chunk_id:
+                type: string
+              similarity_score:
+                type: number
+              chunk_text:
+                type: string
+              unindexed_metadata:
+                type: object
+    CsvReconcileRequest:
+      type: object
+      required:
+        - source_workbook_name
+        - uploaded_by_am_email
+        - rows
+      properties:
+        source_workbook_name:
+          type: string
+          example: Carbon_Matrix_Hire_Tracker_v14.xlsm
+        uploaded_by_am_email:
+          type: string
+          example: thao.am@pragmati.io
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              requisition_code:
+                type: string
+              branch_manager_approved:
+                type: boolean
+              risk_committee_approved:
+                type: boolean
+              duplicate_candidate_override_id:
+                type: [string, 'null']
+    ErrorEnvelope:
+      type: object
+      required:
+        - error_code
+        - message
+        - trace_id
+      properties:
+        error_code:
+          type: string
+          example: ERR_FK_HCM_POSITION_NULL
+        message:
+          type: string
+        trace_id:
+          type: string
+        db_cpu_pct_at_error:
+          type: number
+          description: Included in sandbox diagnostics to verify RDS CPU/IOPS health vs worker starvation
