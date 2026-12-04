@@ -1,0 +1,186 @@
+{
+  "run": "Automated Docker rehearsal using the PostgreSQL fixture catalog",
+  "impact_events": {
+    "screening_carbon": {
+      "event_name": "screening_stage_completed",
+      "ui_trigger": "confirm screening review",
+      "tenant_context": {
+        "tenant": "carbon",
+        "pod": "internal"
+      },
+      "properties": {
+        "duration_sec": 0.382,
+        "cv_count": 2
+      }
+    },
+    "screening_silico": {
+      "event_name": "screening_stage_completed",
+      "ui_trigger": "confirm screening review",
+      "tenant_context": {
+        "tenant": "silico",
+        "pod": "us"
+      },
+      "properties": {
+        "duration_sec": 0.375,
+        "cv_count": 2
+      }
+    },
+    "carbon_approval": {
+      "event_name": "carbon_step",
+      "ui_trigger": "approval workbench",
+      "tenant_context": {
+        "tenant": "carbon",
+        "pod": "internal"
+      },
+      "properties": {
+        "action": "branch",
+        "stage": "branch approved",
+        "payroll": "not sent",
+        "duration_sec": 0.009
+      }
+    },
+    "silico_packet": {
+      "event_name": "packet_preparation_completed",
+      "ui_trigger": "confirm packet ready",
+      "tenant_context": {
+        "tenant": "silico",
+        "pod": "us"
+      },
+      "properties": {
+        "duration_sec": 0.013
+      }
+    }
+  },
+  "operational_events": [
+    {
+      "event_name": "cv_extracted",
+      "ui_trigger": "background worker",
+      "tenant_context": {
+        "tenant": "carbon",
+        "pod": "internal"
+      },
+      "properties": {
+        "cache_hit": false,
+        "token_cost_usd": 0.008,
+        "page_count": 7,
+        "lab_unavailable": false
+      }
+    },
+    {
+      "event_name": "cv_extracted",
+      "ui_trigger": "background worker",
+      "tenant_context": {
+        "tenant": "carbon",
+        "pod": "internal"
+      },
+      "properties": {
+        "cache_hit": false,
+        "token_cost_usd": 0.008,
+        "page_count": 4,
+        "lab_unavailable": false
+      }
+    },
+    {
+      "event_name": "cv_extracted",
+      "ui_trigger": "background worker",
+      "tenant_context": {
+        "tenant": "carbon",
+        "pod": "internal"
+      },
+      "properties": {
+        "cache_hit": true,
+        "token_cost_usd": 0,
+        "page_count": 7,
+        "lab_unavailable": false
+      }
+    },
+    {
+      "event_name": "filter_applied",
+      "ui_trigger": "filter by experience",
+      "tenant_context": {
+        "tenant": "carbon",
+        "pod": "internal"
+      },
+      "properties": {
+        "cache_hit": true,
+        "token_cost_usd": 0,
+        "latency_ms": 0.003
+      }
+    },
+    {
+      "event_name": "filter_applied",
+      "ui_trigger": "filter by experience",
+      "tenant_context": {
+        "tenant": "carbon",
+        "pod": "internal"
+      },
+      "properties": {
+        "cache_hit": true,
+        "token_cost_usd": 0,
+        "latency_ms": 0.002
+      }
+    },
+    {
+      "event_name": "batch_completed",
+      "ui_trigger": "background worker",
+      "tenant_context": {
+        "tenant": "carbon",
+        "pod": "internal"
+      },
+      "properties": {
+        "duration_sec": 0.351,
+        "latency_ms": 351
+      }
+    },
+    {
+      "event_name": "carbon_step",
+      "ui_trigger": "approval workbench",
+      "tenant_context": {
+        "tenant": "carbon",
+        "pod": "internal"
+      },
+      "properties": {
+        "action": "handoff",
+        "stage": "ready for payroll",
+        "payroll": "held",
+        "duration_sec": 0.022
+      }
+    },
+    {
+      "event_name": "carbon_step",
+      "ui_trigger": "approval workbench",
+      "tenant_context": {
+        "tenant": "carbon",
+        "pod": "internal"
+      },
+      "properties": {
+        "action": "unlock",
+        "stage": "ready for payroll",
+        "payroll": "acknowledged",
+        "duration_sec": 0.025
+      }
+    },
+    {
+      "event_name": "guest_packet_viewed",
+      "ui_trigger": "open guest link",
+      "tenant_context": {
+        "tenant": "silico",
+        "pod": "us"
+      },
+      "properties": {
+        "raw_identity_fields": 0
+      }
+    },
+    {
+      "event_name": "pod_collision_blocked",
+      "ui_trigger": "check confirmed placement",
+      "tenant_context": {
+        "tenant": "silico",
+        "pod": "eu"
+      },
+      "properties": {
+        "collision_blocks": 1
+      }
+    }
+  ]
+}

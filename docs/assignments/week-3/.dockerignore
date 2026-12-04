@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!requirements-docker.txt
+!server.py
+!fixture_database.py
+!index.html
+!style.css
+!app.js
+!synthetic-cvs.zip

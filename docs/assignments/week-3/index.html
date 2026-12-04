@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TalentFlow · Recruiter clinic</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <main id="staff">
+    <header class="mast">
+      <div><p class="overline">TalentFlow · Week 3</p><h1>Recruiter clinic</h1></div>
+      <label for="actor">Demo role
+        <select id="actor">
+          <option value="carbon-recruiter">Carbon Bank · Recruiter</option>
+          <option value="carbon-branch">Carbon Bank · Branch manager</option>
+          <option value="carbon-risk">Carbon Bank · Risk reviewer</option>
+          <option value="carbon-payroll">Carbon Bank · Payroll operator</option>
+          <option value="carbon-executive">Carbon Bank · Executive reviewer</option>
+          <option value="silico-us">Silico · US pod recruiter</option>
+          <option value="silico-eu">Silico · EU pod recruiter</option>
+        </select>
+      </label>
+    </header>
+    <div class="start">
+      <strong>Start with CV screening</strong>
+      <p>Use the preselected sample CVs. Then try Carbon approvals and Silico's blind shortlist.</p>
+    </div>
+    <nav aria-label="Recruiter workflows">
+      <button type="button" data-view="screening" aria-current="page">CV screening</button>
+      <button type="button" data-view="carbon">Carbon approvals</button>
+      <button type="button" data-view="silico">Silico blind shortlist</button>
+    </nav>
+    <p class="status" id="message" role="status">Connecting to the local mock backend…</p>
+    <div class="layout">
+      <div class="workspace">
+        <section id="screening" class="panel">
+          <h2>CV screening</h2>
+          <p id="screening-next" class="next-step">Queue the sample CVs to see how TalentFlow handles duplicate records and unreadable pages.</p>
+          <div class="actions">
+            <button type="button" id="queue" disabled>Queue selected CVs</button>
+          </div>
+          <details class="advanced">
+            <summary>Choose sample CVs or retry a batch</summary>
+            <fieldset><legend>Fixture records</legend><div id="fixtures"></div></fieldset>
+            <button type="button" id="retry" class="secondary" disabled>Retry the same intake</button>
+          </details>
+          <div id="job" class="outcome" aria-live="polite" hidden></div>
+          <form id="filter" class="actions" hidden>
+            <label for="years">Minimum experience (years)</label>
+            <input id="years" type="number" value="0" min="0" max="40" required>
+            <button id="apply-filter" type="submit" disabled>Filter saved results</button>
+          </form>
+          <div id="results" class="results"></div>
+          <div id="screening-review" class="actions" hidden>
+            <button type="button" id="finish-screening" disabled>Confirm screening review</button>
+            <span id="screening-review-note"></span>
+          </div>
+        </section>
+        <section id="carbon" class="panel" hidden>
+          <h2>Carbon approvals</h2>
+          <p>Follow one requisition from branch approval through the payroll lock.</p>
+          <div id="carbon-state" class="outcome" aria-live="polite"></div>
+          <p id="carbon-next" class="next-step" aria-live="polite"></p>
+          <button type="button" id="carbon-continue" hidden></button>
+          <details id="carbon-actions" class="advanced">
+            <summary>All approval actions and exception checks</summary>
+            <div class="actions">
+            <button type="button" data-step="submit">Submit requisition</button>
+            <button type="button" data-step="branch">Approve as branch manager</button>
+            <button type="button" data-step="offer">Record issued offer</button>
+            <button type="button" data-step="risk">Clear risk review</button>
+            <button type="button" data-step="onboard">Mark ready for payroll</button>
+            <button type="button" data-step="handoff">Send to VN-PaySync</button>
+            <button type="button" data-step="unlock" class="secondary">Lift mock payroll lock</button>
+            <button type="button" data-step="escalate" class="secondary">Flag early risk escalation</button>
+            </div>
+          </details>
+        </section>
+        <section id="silico" class="panel" hidden>
+          <h2>Silico blind shortlist</h2>
+          <p id="silico-next" class="next-step">Select a profile and start packet prep to measure how long the full task takes.</p>
+          <label for="profile">Fixture profile <select id="profile"></select></label>
+          <div class="actions">
+            <button type="button" id="packet">Start packet prep</button>
+          </div>
+          <details class="advanced">
+            <summary>Bench availability and placement checks</summary>
+            <div class="actions">
+            <button type="button" data-bench="roll-offs" class="secondary">Check bench roll-off</button>
+            <button type="button" data-bench="reserve" class="secondary">Mark as tentative</button>
+            <button type="button" data-bench="handoff" class="secondary">Confirm in Bench ERP</button>
+            </div>
+          </details>
+          <div id="bench-state" class="outcome" aria-live="polite" hidden></div>
+          <div id="preview" class="outcome" hidden></div>
+          <p id="guest-row" hidden><a id="guest-link" target="_blank" rel="noopener noreferrer">Open read-only guest view</a> · expires after 5 demo minutes</p>
+        </section>
+      </div>
+      <section class="panel console" aria-labelledby="events-title">
+        <div class="console-header">
+          <h2 id="events-title">Live events</h2>
+          <button id="refresh" type="button" class="secondary">Refresh</button>
+        </div>
+        <pre id="latest-event" class="latest-event">Run a demo step to see its JSON here.</pre>
+        <details class="advanced">
+          <summary>Recent JSON events</summary>
+          <pre id="events">[]</pre>
+        </details>
+      </section>
+    </div>
+  </main>
+  <main id="guest" hidden>
+    <header class="mast"><div><p class="overline">Silico · Guest review</p><h1>Blind technical shortlist</h1></div></header>
+    <section id="guest-preview" class="panel" role="status"></section>
+  </main>
+</body>
+</html>
