@@ -12,7 +12,30 @@ const carbonSteps = {
   "risk cleared": ["onboard", "carbon-recruiter", "Mark ready for payroll", "The recruiter marks onboarding ready for payroll."],
   "ready for payroll": ["handoff", "carbon-payroll", "Send to mock payroll", "Send the handoff. The mock payroll lock will hold it if the lock is on."],
 };
+const trailLabels = {
+  submit: "submitted the requisition",
+  branch: "approved",
+  offer: "recorded the issued offer",
+  risk: "cleared",
+  onboard: "marked ready for payroll",
+  escalate: "flagged an early risk escalation",
+  handoff: "sent the payroll handoff",
+  unlock: "lifted the mock payroll lock",
+};
+const screeningHint = "Sample CVs are already imported. Select them and start screening.";
 const releasePayroll = ["unlock", "carbon-payroll", "Lift mock payroll lock", "The handoff is held. Lift the lock to acknowledge it under the same reference."];
+
+function usd(value) {
+  return value === 0 ? "$0.00" : "$" + value.toFixed(3);
+}
+
+function capitalize(text) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function clock(iso) {
+  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
 
 function node(name, text, className) {
   const element = document.createElement(name);
@@ -81,12 +104,14 @@ async function refreshEvents() {
   const latest = events.at(-1);
   byId("latest-event").textContent = latest ? JSON.stringify(latest) : "Run a demo step to see its JSON here.";
   byId("events").textContent = JSON.stringify(events.slice().reverse(), null, 2);
+  return events;
 }
 
 async function refreshCarbon() {
   if (state.tenant !== "carbon") {
     setOutcome("carbon-state", "Select a Carbon Bank demo role to work on this requisition.");
     byId("carbon-actions").hidden = true;
+    byId("carbon-trail").hidden = true;
     byId("carbon-continue").hidden = true;
     state.carbonNext = null;
     return;
@@ -101,6 +126,10 @@ function carbonState(row) {
   const reference = row.payroll_reference ? " · Handoff " + row.payroll_reference : "";
   setOutcome("carbon-state", "Requisition: " + row.stage + escalation +
     " · Payroll: " + row.payroll + " · Mock lock: " + (row.payroll_locked ? "on" : "off") + reference);
+  const trail = row.trail || [];
+  byId("carbon-trail").replaceChildren(...trail.map(step =>
+    node("li", "✓ " + capitalize(step.role) + " " + (trailLabels[step.action] || step.action) + " · " + clock(step.at))));
+  byId("carbon-trail").hidden = trail.length === 0;
   const next = row.payroll === "acknowledged" ? null : row.payroll === "held" ? releasePayroll : carbonSteps[row.stage];
   state.carbonNext = next;
   const button = byId("carbon-continue");
@@ -140,9 +169,9 @@ async function selectRole() {
     byId("apply-filter").disabled = true;
     byId("filter").hidden = true;
     byId("screening-review").hidden = true;
-    setOutcome("screening-next", "Queue the sample CVs to see how TalentFlow handles duplicate records and unreadable pages.");
+    setOutcome("screening-next", screeningHint);
     resetPacket();
-    for (const id of ["bench-state", "job"]) byId(id).hidden = true;
+    for (const id of ["bench-state", "job", "ai-cost", "access-note"]) byId(id).hidden = true;
     byId("results").replaceChildren();
     const fixtures = await api("/fixtures");
     if (session !== state.session) return;
@@ -157,6 +186,13 @@ async function selectRole() {
       return label;
     });
     byId("fixtures").replaceChildren(...checkboxes);
+    const note = await api("/fixtures/access-note");
+    if (session !== state.session) return;
+    if (note.executive_only_count) {
+      const count = note.executive_only_count;
+      setOutcome("access-note", count + " executive-band CV" + (count === 1 ? "" : "s") +
+        " visible to your role only (recruiters can't see " + (count === 1 ? "it" : "them") + ")");
+    }
     byId("queue").disabled = fixtures.length === 0;
     const profiles = new Map(fixtures.map((row) => [row.id, row.focus]));
     byId("profile").replaceChildren(...Array.from(profiles, ([id, title]) => new Option(title, id)));
@@ -177,7 +213,7 @@ function showResults(results) {
   byId("results").replaceChildren(...results.map((row) => {
     const card = node("article", undefined, "result");
     const heading = row.focus + " · " + row.years + " years";
-    const status = row.reviewed ? "Recruiter review recorded" : row.needs_review ? "Unreadable page · needs manual review" : "All fixture pages read";
+    const status = row.reviewed ? "Recruiter review recorded" : row.needs_review ? "Unreadable page · needs manual review" : "All sample pages read";
     card.append(node("strong", heading), node("p", status));
     if (row.screening_source) {
       const score = Number.isFinite(row.match_score) ? " · score " + row.match_score : "";
@@ -221,12 +257,17 @@ async function viewJob(job) {
   setOutcome("screening-next", "Wait for the background job to finish.");
   for (let attempt = 0; attempt < 30; attempt++) {
     if (session !== state.session || job.id !== state.job) return;
-    setOutcome("job", "Job " + job.id.slice(0, 8) + " · " + job.status + " · duplicates merged: " + job.duplicates);
+    const records = state.lastIntake ? state.lastIntake.body.selected.length : job.results.length + job.duplicates;
+    const candidates = records - job.duplicates;
+    const merged = job.duplicates === 1 ? "1 duplicate merged" : job.duplicates + " duplicates merged";
+    setOutcome("job", "Screening · " + job.status + " · " + records + " records → " + candidates +
+      " candidate" + (candidates === 1 ? "" : "s") + " (" + merged + ")");
     if (job.status === "complete") {
       showResults(job.results);
       updateScreeningReview(job);
       byId("filter").hidden = false;
       byId("apply-filter").disabled = false;
+      showCost(job);
       setOutcome("screening-next", "Open Page evidence for a CV, or change the experience filter to reuse the saved results.");
       await refreshEvents();
       return;
@@ -238,10 +279,18 @@ async function viewJob(job) {
   throw new Error("The background job did not finish within the polling window.");
 }
 
+function showCost(job, filterCost) {
+  const label = job.ai_cost_mock ? "AI cost (mock price): " : "AI cost (lab-reported): ";
+  const reused = job.cache_hits ? " (" + job.cache_hits + " saved result" + (job.cache_hits === 1 ? "" : "s") + " reused)" : "";
+  let text = label + (job.cache_hits ? "this read " : "first read ") + usd(job.ai_cost_usd) + reused;
+  if (filterCost !== undefined) text += " · re-filter " + usd(filterCost) + " (saved results)";
+  setOutcome("ai-cost", text);
+}
+
 function resetPacket() {
   state.preparation = null;
   byId("packet").textContent = "Start packet prep";
-  byId("preview").hidden = true;
+  byId("packet-view").hidden = true;
   byId("guest-row").hidden = true;
   setOutcome("silico-next", "Select a profile and start packet prep to measure how long the full task takes.");
 }
@@ -266,6 +315,12 @@ if (guest) {
     button.addEventListener("click", () => openWorkflow(button.dataset.view));
   }
   action(byId("refresh"), refreshEvents);
+  action(byId("reset-demo"), async () => {
+    await api("/reset", { body: {} });
+    byId("years").value = "0";
+    await selectRole();
+    message("Demo reset: jobs, approvals, packets, guest links and events cleared.");
+  });
   window.addEventListener("focus", () => {
     if (state.token) refreshEvents().catch(error => message(error.message, true));
   });
@@ -280,7 +335,7 @@ if (guest) {
   });
   action(byId("retry"), async () => {
     const job = await api("/batches", state.lastIntake);
-    message("Same intake key returned job " + job.id.slice(0, 8));
+    message("Same intake key returned the same screening job. Nothing was queued twice.");
     await viewJob(job);
   });
   byId("filter").addEventListener("submit", async (event) => {
@@ -290,7 +345,10 @@ if (guest) {
       const rows = await api("/jobs/" + state.job + "/filter", { body: { minimum_years: Number(byId("years").value) } });
       showResults(rows);
       message("Filtered the saved results. No CV was extracted again.");
-      await refreshEvents();
+      const jobId = state.job;
+      const [events, job] = await Promise.all([refreshEvents(), api("/jobs/" + jobId)]);
+      const filtered = (events || []).filter(event => event.event_name === "filter_applied").at(-1);
+      if (filtered && jobId === state.job) showCost(job, filtered.properties.token_cost_usd);
     } catch (error) { message(error.message, true); }
   });
   action(byId("finish-screening"), async () => {
@@ -327,6 +385,7 @@ if (guest) {
       const packet = await api("/blind-packet", { body: { profile, preparation: preparation.id } });
       if (preparation !== state.preparation) return;
       blindView(byId("preview"), packet.preview);
+      byId("packet-view").hidden = false;
       byId("guest-link").href = packet.guest_path;
       byId("guest-row").hidden = false;
       preparation.phase = "generated";

@@ -1,5 +1,6 @@
 """HTTP checks for the three Week 3 flows and their recovery paths."""
 
+from datetime import datetime, timedelta
 import json
 import threading
 import time
@@ -174,6 +175,77 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(events[-1]["properties"]["collision_blocks"], 1)
         self.assertTrue(all(e["tenant_context"] == {"tenant": "silico", "pod": "eu"} for e in events))
         self.assertNotIn("example.invalid", json.dumps(events))
+
+    def test_ai_cost_comes_from_extraction_and_cache(self):
+        recruiter = self.actor("carbon-recruiter")
+        job = self.finish(recruiter, self.intake(recruiter, ["cb-banking", "cb-banking", "cb-partial"]))
+        self.assertEqual((job["ai_cost_usd"], job["cache_hits"], job["ai_cost_mock"]), (0.016, 0, True))
+        extracts = [e for e in self.api("/events", token=recruiter) if e["event_name"] == "cv_extracted"]
+        self.assertEqual(round(sum(e["properties"]["token_cost_usd"] for e in extracts), 6), job["ai_cost_usd"])
+        again = self.finish(recruiter, self.intake(recruiter, ["cb-banking", "cb-partial"], "second"))
+        self.assertEqual((again["ai_cost_usd"], again["cache_hits"]), (0, 2))
+
+    def test_executive_access_note_only_for_executive_reviewer(self):
+        for actor in ("carbon-recruiter", "carbon-branch", "carbon-risk", "carbon-payroll", "silico-us", "silico-eu"):
+            note = self.api("/fixtures/access-note", token=self.actor(actor))
+            self.assertEqual(note, {}, actor)
+        executive = self.api("/fixtures/access-note", token=self.actor("carbon-executive"))
+        self.assertEqual(executive, {"executive_only_count": 1})
+        leaked = json.dumps(executive)
+        for detail in ("cb-executive", "Executive accounting", "example.invalid", "exec_band"):
+            self.assertNotIn(detail, leaked)
+        self.api("/fixtures/access-note", expected=401)
+
+    def test_carbon_trail_records_role_and_time_per_step(self):
+        recruiter, branch, risk = [self.actor("carbon-" + role) for role in ("recruiter", "branch", "risk")]
+        self.assertEqual(self.api("/carbon", token=recruiter)["trail"], [])
+        self.api("/carbon/submit", {}, recruiter)
+        self.api("/carbon/branch", {}, recruiter, expected=403)
+        self.api("/carbon/offer", {}, recruiter, expected=409)
+        self.api("/carbon/branch", {}, branch)
+        self.api("/carbon/escalate", {}, recruiter)
+        self.api("/carbon/escalate", {}, recruiter)
+        self.api("/carbon/offer", {}, recruiter)
+        trail = self.api("/carbon/risk", {}, risk)["trail"]
+        self.assertEqual([(s["action"], s["role"]) for s in trail], [
+            ("submit", "recruiter"), ("branch", "branch manager"), ("escalate", "recruiter"),
+            ("offer", "recruiter"), ("risk", "risk reviewer"),
+        ])
+        for step in trail:
+            self.assertEqual(datetime.fromisoformat(step["at"]).utcoffset(), timedelta(0))
+        events = [e for e in self.api("/events", token=recruiter) if e["event_name"] == "carbon_step"]
+        self.assertTrue(all("trail" not in e["properties"] for e in events))
+
+    def test_reset_clears_demo_state(self):
+        recruiter = self.actor("carbon-recruiter")
+        job = self.finish(recruiter, self.intake(recruiter, ["cb-banking"]))
+        self.api("/carbon/submit", {}, recruiter)
+        self.api("/carbon/handoff", {}, self.actor("carbon-payroll"), expected=409)
+        us = self.actor("silico-us")
+        packet = self.api("/blind-packet", {"profile": "si-shared"}, us, expected=201)
+        guest_route = "/guest?" + urlencode({"token": parse_qs(urlsplit(packet["guest_path"]).query)["guest"][0]})
+        self.api(guest_route)
+        self.api("/bench/reserve", {"profile": "si-shared"}, us)
+        self.api("/reset", {}, expected=401)
+        self.assertEqual(self.api("/reset", {}, recruiter), {"status": "reset"})
+        self.api("/jobs/" + job["id"], token=recruiter, expected=404)
+        self.assertEqual(self.api("/carbon", token=recruiter), {
+            "stage": "draft", "escalated": False, "payroll": "not sent", "trail": [], "payroll_locked": True})
+        self.api(guest_route, expected=404)
+        self.api("/bench/handoff", {"profile": "si-shared"}, us, expected=409)
+        self.assertEqual(self.api("/events", token=recruiter), [])
+        self.assertEqual(self.api("/events", token=us), [])
+        fresh = self.finish(recruiter, self.intake(recruiter, ["cb-banking"]))
+        self.assertEqual((fresh["ai_cost_usd"], fresh["cache_hits"]), (0.008, 0))
+
+    def test_reset_during_running_job_leaves_state_clean(self):
+        recruiter = self.actor("carbon-recruiter")
+        job = self.intake(recruiter, ["cb-banking", "cb-partial"])
+        self.api("/reset", {}, recruiter)
+        time.sleep(0.6)
+        self.api("/jobs/" + job["id"], token=recruiter, expected=404)
+        self.assertEqual(self.api("/events", token=recruiter), [])
+        self.assertEqual(self.demo.cache, {})
 
 
 if __name__ == "__main__":

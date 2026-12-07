@@ -5,6 +5,7 @@ import base64
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import hashlib
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -150,22 +151,28 @@ class Demo:
         self.secret = secrets.token_bytes(32)
         self.lock = threading.RLock()
         self.pool = ThreadPoolExecutor(max_workers=2)
-        self.jobs = {}
-        self.batch_started = {}
-        self.keys = {}
-        self.cache = {}
-        self.events = []
-        self.requisition = {"stage": "draft", "escalated": False, "payroll": "not sent"}
-        self.approval_started = None
-        self.payroll_locked = True
-        self.packet = {}
-        self.packet_preparations = {}
-        self.reservations = {}
-        self.placements = {}
-        self.erp = {}
         self.scoring_adapter = scoring_adapter
         self.cvs, self.boards = (CVS, BOARDS) if catalog is None else catalog
         self.fixture_storage = "built-in" if catalog is None else "postgresql"
+        self.reset()
+
+    def reset(self):
+        """Clear all demo state, as a restart would. The signing key stays so open sessions keep working."""
+        with self.lock:
+            self.jobs = {}
+            self.batch_started = {}
+            self.keys = {}
+            self.cache = {}
+            self.events = []
+            self.requisition = {"stage": "draft", "escalated": False, "payroll": "not sent", "trail": []}
+            self.approval_started = None
+            self.payroll_locked = True
+            self.packet = {}
+            self.packet_preparations = {}
+            self.reservations = {}
+            self.placements = {}
+            self.erp = {}
+        return {"status": "reset"}
 
     def token(self, claims):
         encoded = base64.urlsafe_b64encode(json.dumps(claims, separators=(",", ":")).encode()).decode().rstrip("=")
@@ -201,7 +208,7 @@ class Demo:
         if (item and item["tenant"] == staff.tenant and staff.pod in item["pods"]
                 and (not item["executive"] or staff.role == "executive reviewer")):
             return item
-        raise APIError(404, "Fixture is unavailable in this workspace")
+        raise APIError(404, "Sample CV is unavailable in this workspace")
 
     def fixtures(self, staff):
         rows = []
@@ -213,6 +220,14 @@ class Demo:
             rows.append({"id": identifier, "source": board, "pages": len(item["pages"]), "focus": item["focus"]})
         return rows
 
+    def access_note(self, staff):
+        # Only the executive reviewer learns that executive-band CVs exist; other roles get an empty object.
+        if staff.role != "executive reviewer":
+            return {}
+        count = sum(1 for item in self.cvs.values() if item["executive"]
+                    and item["tenant"] == staff.tenant and staff.pod in item["pods"])
+        return {"executive_only_count": count}
+
     @staticmethod
     def scope(staff):
         return staff.tenant, staff.pod, staff.role
@@ -222,7 +237,7 @@ class Demo:
             raise APIError(400, "A short ASCII Idempotency-Key is required")
         if (not isinstance(selected, list) or not 1 <= len(selected) <= 150
                 or not all(isinstance(value, str) for value in selected)):
-            raise APIError(400, "Select one or more fixture profiles, up to 150")
+            raise APIError(400, "Select one or more sample profiles, up to 150")
         for identifier in selected:
             self.visible(staff, identifier)
         scope_key = self.scope(staff), key
@@ -237,7 +252,9 @@ class Demo:
         started = time.monotonic()
         rows = list(dict.fromkeys(selected))
         self.jobs[identifier] = {"id": identifier, "scope": self.scope(staff), "status": "queued", "results": [],
-                                 "duplicates": len(selected) - len(rows)}
+                                 "duplicates": len(selected) - len(rows),
+                                 # Sum of the token_cost_usd / cache_hit values logged in cv_extracted events.
+                                 "ai_cost_usd": 0, "cache_hits": 0, "ai_cost_mock": self.scoring_adapter is None}
         self.keys[scope_key] = fingerprint, identifier
         self.batch_started[identifier] = started
         self.event("batch_queued", "queue CVs", staff, cv_count=len(rows), duplicate_count=len(selected) - len(rows))
@@ -247,7 +264,10 @@ class Demo:
     def run_job(self, identifier, staff, rows, start):
         # Simulate an out-of-request worker so polling sees a real queued job.
         time.sleep(0.35)
-        job = self.jobs[identifier]
+        with self.lock:
+            job = self.jobs.get(identifier)
+        if job is None:
+            return  # The demo was reset while this job waited.
         for profile in rows:
             item = self.visible(staff, profile)
             fingerprint = hashlib.sha256(json.dumps(item["pages"]).encode()).hexdigest()
@@ -278,14 +298,19 @@ class Demo:
                                    screening_source="lab unavailable · manual review")
                 else:
                     cost = 0.008
-                if not lab_failed:
-                    with self.lock:
-                        self.cache[cache_key] = row
             with self.lock:
+                if self.jobs.get(identifier) is not job:
+                    return  # The demo was reset mid-job; keep the cleared state clean.
+                if not hit and not lab_failed:
+                    self.cache[cache_key] = row
                 job["results"].append(dict(row, reviewed=False))
+                job["ai_cost_usd"] = round(job["ai_cost_usd"] + cost, 6)
+                job["cache_hits"] += hit
                 self.event("cv_extracted", "background worker", staff, cache_hit=hit,
                            token_cost_usd=cost, page_count=len(item["pages"]), lab_unavailable=lab_failed)
         with self.lock:
+            if self.jobs.get(identifier) is not job:
+                return
             job["status"] = "complete"
             seconds = time.monotonic() - start
             self.event("batch_completed", "background worker", staff, duration_sec=round(seconds, 3),
@@ -331,6 +356,7 @@ class Demo:
         if staff.tenant != "carbon":
             raise APIError(403, "This workflow is for Carbon Bank staff")
         state = self.requisition
+        before = {key: value for key, value in state.items() if key != "trail"}, self.payroll_locked
         transitions = {
             "submit": ("recruiter", "draft", "awaiting branch"),
             "branch": ("branch manager", "awaiting branch", "branch approved"),
@@ -365,7 +391,11 @@ class Demo:
                 state["payroll_reference"] = uuid4().hex[:12]
         else:
             raise APIError(404, "Unknown approval action")
-        elapsed = None if self.approval_started is None else round(time.monotonic() - self.approval_started, 3)
+        if ({key: value for key, value in state.items() if key != "trail"}, self.payroll_locked) != before:
+            # Only steps that changed the requisition join the trail; repeats and rejected calls do not.
+            state["trail"].append({"action": action, "role": staff.role,
+                                   "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+        elapsed =None if self.approval_started is None else round(time.monotonic() - self.approval_started, 3)
         self.event("carbon_step", "approval workbench", staff, action=action, stage=state["stage"],
                    payroll=state["payroll"], duration_sec=elapsed)
         return dict(state, payroll_locked=self.payroll_locked)
@@ -453,7 +483,7 @@ class Demo:
             self.event("pod_reserved", "tentative reservation", staff, collision_blocks=0)
             return {"status": "tentative in this pod"}
         if key not in self.reservations:
-            raise APIError(409, "Reserve this fixture first")
+            raise APIError(409, "Reserve this sample profile first")
         if key not in self.erp:
             self.placements[profile] = staff.pod
             self.erp[key] = {"status": "placement acknowledged", "simulator": "Bench ERP",
@@ -529,6 +559,8 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET":
             if parts == ["api", "fixtures"]:
                 return 200, demo.fixtures(staff)
+            if parts == ["api", "fixtures", "access-note"]:
+                return 200, demo.access_note(staff)
             if parts == ["api", "events"]:
                 context = {"tenant": staff.tenant, "pod": staff.pod}
                 return 200, [event for event in demo.events if event["tenant_context"] == context][-80:]
@@ -537,6 +569,8 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 3 and parts[:2] == ["api", "jobs"]:
                 return 200, demo.job(staff, parts[2])
         elif method == "POST":
+            if parts == ["api", "reset"]:
+                return 200, demo.reset()
             if parts == ["api", "batches"]:
                 return 202, demo.queue(staff, self.headers.get("Idempotency-Key"), body.get("selected"))
             if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "filter":

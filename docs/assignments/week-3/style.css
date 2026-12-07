@@ -57,3 +57,13 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
 .result ul, .outcome ul { margin: .55rem 0 0; padding-left: 1.25rem; }
 pre { min-height: 8rem; max-height: 56vh; margin: 0; overflow: auto; color: #d7eff0; background: #172d38; padding: .9rem; border-radius: 8px; font: .8rem/1.45 Consolas, monospace; }
 .latest-event { min-height: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mast-controls { display: flex; align-items: end; gap: .6rem; flex-wrap: wrap; }
+.targets { display: inline-flex; flex-wrap: wrap; gap: .5rem; align-items: center; color: var(--ink); background: #fbf3e6; border: 1px solid #e6cfa6; border-radius: 6px; padding: .4rem .7rem; font-size: .9rem; }
+.targets-label { text-transform: uppercase; letter-spacing: .08em; font-size: .7rem; font-weight: 750; color: #8a5a12; }
+.trail { list-style: none; margin: .4rem 0 .8rem; padding: 0; display: grid; gap: .25rem; }
+.trail li { color: var(--accent); font-weight: 650; }
+.packet-view { display: grid; gap: .8rem; grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr); align-items: start; }
+.packet-view > .outcome { margin: .65rem 0; }
+.omitted strong { display: block; color: var(--ink); }
+.omitted p { font-size: .85rem; margin-top: .55rem; }
+@media (max-width: 720px) { .packet-view { grid-template-columns: 1fr; } }
