@@ -29,7 +29,10 @@ def load_catalog(dsn, fixtures, sources, pdf_archive):
             for identifier, source in sources:
                 first_source.setdefault(identifier, source)
             query.executemany(
-                "INSERT INTO demo_cv (id, document, pdf) VALUES (%s, %s, %s) ON CONFLICT (id) DO NOTHING",
+                """INSERT INTO demo_cv (id, document, pdf) VALUES (%s, %s, %s)
+                   ON CONFLICT (id) DO UPDATE SET document = EXCLUDED.document, pdf = EXCLUDED.pdf
+                   WHERE demo_cv.document IS DISTINCT FROM EXCLUDED.document
+                      OR demo_cv.pdf IS DISTINCT FROM EXCLUDED.pdf""",
                 [(identifier, Jsonb(document),
                   sample_pdfs.read(f"{document['tenant']}/{first_source[identifier]}/{identifier}.pdf"))
                  for identifier, document in fixtures.items()],

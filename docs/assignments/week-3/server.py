@@ -73,15 +73,15 @@ def mask_text(text, identity, counts):
 
 def cv(identifier, tenant, pods, page_count, focus, *, executive=False, unreadable=None, evidence=None):
     evidence = evidence or (
-        f"Tóm tắt chuyên môn · {focus}. Delivered workflow changes with operations and engineering teams.",
-        "Kinh nghiệm dự án · Project delivery. Coordinated acceptance testing and wrote handover notes.",
-        "Thiết kế hệ thống · System design. Modelled state transitions and reviewed service contracts.",
-        "Kiểm thử · Quality and testing. Created regression cases for duplicate events and retry paths.",
-        "Quản lý sự cố · Incident response. Investigated delayed work and improved status reporting.",
-        "Dữ liệu · Data modelling. Defined record ownership and verified reconciliation reports.",
-        "Tích hợp · Integration design. Added idempotent handoffs and documented recovery behavior.",
-        "Vận hành · Operations. Instrumented batch progress, error rates and elapsed time.",
-        "Kinh nghiệm cấp cao · Senior technical leadership. Led staged launches and mentored engineers.",
+        "Delivered workflow changes with operations and engineering teams.",
+        "Coordinated acceptance testing and wrote handover notes.",
+        "Modelled state transitions and reviewed service contracts.",
+        "Created regression tests for duplicate events and retries.",
+        "Investigated delayed work and improved incident reporting.",
+        "Defined record ownership and verified reconciliation reports.",
+        "Added retry-safe handoffs and documented recovery steps.",
+        "Tracked batch progress, error rates and elapsed time.",
+        "Led staged launches and mentored engineers.",
     )
     pages = [None if number == unreadable else line for number, line in enumerate(evidence[:page_count], 1)]
     return {
@@ -104,20 +104,13 @@ CVS = {
         cv("si-us", "silico", ("us",), 7, "Cloud operations"),
         cv("si-eu", "silico", ("eu",), 4, "Data engineering"),
         cv("cb-data-engineer", "carbon", ("internal",), 5, "Data platform engineering", evidence=(
-            "Hồ sơ tóm tắt · Professional summary. Kỹ sư dữ liệu với bảy năm kinh nghiệm xây dựng "
-            "pipeline và kiểm tra chất lượng dữ liệu. Seven years of experience building data pipelines "
-            "and data quality checks. Works with operations teams to define trustworthy reporting metrics.",
-            "Kỹ năng · Skills. Sử dụng Python, SQL, PostgreSQL, Airflow và Docker để xây dựng và vận hành "
-            "luồng dữ liệu. Uses Python and SQL for transformations, PostgreSQL for storage, and Airflow "
-            "for orchestration. Packages development services with Docker.",
-            "Dự án đối soát · Reconciliation project. Thiết kế luồng nạp dữ liệu giao dịch theo lô "
-            "và kiểm tra số lượng bản ghi khi tải lại. Built an incremental transaction pipeline, "
-            "defined duplicate checks, and traced failed rows back to their source.",
-            "Vận hành · Operations. Theo dõi độ trễ và lỗi của pipeline, viết runbook để nhóm vận hành "
-            "thử lại an toàn. Instrumented latency and failure alerts and documented safe retries, "
-            "backfills, and recovery checks.",
-            "Phối hợp và học vấn · Collaboration and education. Có bằng cử nhân hệ thống thông tin. "
-            "Phối hợp với chuyên viên phân tích và nhóm vận hành để thống nhất tiêu chí nghiệm thu. "
+            "Seven years of experience building data pipelines and data quality checks. Works with operations "
+            "teams to define reporting metrics.",
+            "Uses Python and SQL for transformations, PostgreSQL for storage, and Airflow for orchestration. "
+            "Packages development services with Docker.",
+            "Built an incremental transaction pipeline, defined duplicate checks, and traced failed rows "
+            "back to their source.",
+            "Set up latency and failure alerts and documented safe retries, backfills, and recovery checks.",
             "Holds a bachelor's degree in information systems and reviews acceptance criteria with business teams.",
         )),
     )

@@ -8,7 +8,7 @@ From this folder, run:
 docker compose up --build -d --wait
 ```
 
-Open [the workbench](http://127.0.0.1:8767/). Docker runs the workbench and PostgreSQL. The database volume keeps seven bilingual sample CVs and nine source records. The workbench loads the catalog at startup. Restarting the workbench, or clicking **Reset demo** in the header, clears screening jobs, saved extraction results, approval state, packets, guest links, and event history.
+Open [the workbench](http://127.0.0.1:8767/). Docker runs the workbench and PostgreSQL. The database volume keeps seven English-language sample CVs and nine source records. The workbench loads the catalog at startup. Restarting the workbench, or clicking **Reset demo** in the header, clears screening jobs, saved extraction results, approval state, packets, guest links, and event history.
 
 ## Try the three workflows
 
