@@ -56,7 +56,7 @@ def mask_text(text, identity, counts):
     """Replace the candidate's name, any email and any phone number with placeholders; count each kind."""
     name = identity.get("name")
     if name:
-        text, found = re.subn(re.escape(name), "[NAME]", text)
+        text, found = re.subn(re.escape(name), "[NAME]", text, flags=re.IGNORECASE)
         counts["name"] += found
     text, found = EMAIL_PATTERN.subn("[EMAIL]", text)
     counts["email"] += found
@@ -287,7 +287,7 @@ class Demo:
         return {"pages": pages, "pii_masked_count": sum(counts.values()), "masked_by_field": counts,
                 "unreadable_pages": sum(1 for text in item["pages"] if not text)}
 
-    def full_cv(self, staff, profile):
+    def full_cv(self, staff, profile, job_id=None):
         item = self.visible(staff, profile)  # Same tenant, pod and executive-band rule as screening.
         source = next((board for identifier, board in self.boards if identifier == profile), None)
         try:
@@ -295,6 +295,12 @@ class Demo:
                 pdf = archive.read(f"{item['tenant']}/{source}/{profile}.pdf")
         except (OSError, KeyError):
             raise APIError(404, "The sample PDF for this CV is unavailable")
+        if job_id is not None:
+            job = self.job(staff, job_id)
+            result = next((row for row in job["results"] if row["id"] == profile), None)
+            if result is None:
+                raise APIError(404, "Candidate is unavailable in this intake job")
+            result["pdf_requested"] = True
         # No CV id or tier: recruiters share this events feed and must not learn executive-band CVs exist.
         self.event("full_cv_opened", "open full CV", staff, role=staff.role)
         return pdf
@@ -459,7 +465,8 @@ class Demo:
             raise APIError(404, "Candidate is unavailable in this intake job")
         if not row["reviewed"]:
             row["reviewed"] = True
-            self.event("candidate_reviewed", "record recruiter review", staff, partial_parse=row["needs_review"])
+            self.event("candidate_reviewed", "record recruiter review", staff, partial_parse=row["needs_review"],
+                       pdf_requested_before_review=row.get("pdf_requested", False))
         return job
 
     def complete_screening(self, staff, job):
@@ -554,15 +561,18 @@ class Demo:
         if entry is not None and entry["profile"] != profile:
             raise APIError(409, "Start a new preparation for the changed profile")
         packet_id = uuid4().hex
+        counts = dict.fromkeys(("name", "email", "phone"), 0)
         self.packet[packet_id] = staff, {
             "brand": "Silico · Blind technical shortlist",
             "profile": "Candidate A", "focus": item["focus"], "experience_years": item["years"],
-            "evidence": [line for line in item["pages"] if line],
+            "evidence": [mask_text(line, item.get("identity") or {}, counts)[0]
+                         for line in item["pages"] if line],
         }
         token = self.token({"aud": "guest", "scope": "redacted:read", "id": packet_id, "tenant": staff.tenant,
                             "pod": staff.pod, "exp": int(time.time()) + 300})
         self.event("blind_packet_created", "create blind CV", staff,
-                   duration_sec=round(time.monotonic() - started, 6), raw_identity_fields=0)
+                   duration_sec=round(time.monotonic() - started, 6), raw_identity_fields=0,
+                   masked_by_field=counts)
         if entry is not None:
             entry["generated"] = True
         return {"preview": self.packet[packet_id][1], "guest_path": f"/?guest={token}", "expires_in_sec": 300}
@@ -694,7 +704,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 4 and parts[:2] == ["api", "cvs"] and parts[3] == "ai-view":
                 return 200, demo.ai_view(staff, parts[2])
             if len(parts) == 4 and parts[:2] == ["api", "cvs"] and parts[3] == "pdf":
-                return 200, demo.full_cv(staff, parts[2])
+                return 200, demo.full_cv(staff, parts[2], query.get("job", [None])[0])
             if parts == ["api", "carbon"] and staff.tenant == "carbon":
                 return 200, dict(demo.requisition, payroll_locked=demo.payroll_locked)
             if len(parts) == 3 and parts[:2] == ["api", "jobs"]:

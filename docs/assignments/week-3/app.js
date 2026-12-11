@@ -283,7 +283,7 @@ async function openFullCv(profile) {
   // Open the tab during the click so pop-up blockers allow it, then load the PDF the server allowed.
   const tab = window.open("", "_blank");
   try {
-    const response = await fetch("/api/cvs/" + encodeURIComponent(profile) + "/pdf",
+    const response = await fetch("/api/cvs/" + encodeURIComponent(profile) + "/pdf?job=" + encodeURIComponent(state.job),
       { headers: { Authorization: "Bearer " + state.token } });
     if (!response.ok) throw new Error((await response.json()).error || "The full CV is unavailable.");
     const url = URL.createObjectURL(await response.blob());

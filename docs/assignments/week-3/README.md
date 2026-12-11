@@ -24,7 +24,7 @@ Executive-band CVs are visible only to **Carbon Bank · Executive reviewer**, wh
 
 To try one CV on its own, choose **Carbon Bank · Recruiter**, expand **Choose sample CVs or retry a batch**, and select **Data platform engineering · Referral**. Its [five-page sample PDF](samples/cb-data-engineer.pdf) has matching structured page data in PostgreSQL.
 
-The worker uses prepared page data. The guest view omits identity fields and private notes. Page excerpts are copied as written, with no text scan, so use synthetic sample CVs for the demo. The default Compose setup runs with mock scoring (so the AI cost is a mock price), VN-PaySync, and Bench ERP.
+The worker uses prepared page data. The guest view omits identity fields and private notes. The guest packet also masks the known candidate name, email patterns and common phone formats in page excerpts. Other identifying details need recruiter review. Use synthetic sample CVs for the demo. The default Compose setup runs with mock scoring (so the AI cost is a mock price), VN-PaySync, and Bench ERP.
 
 Each screening result also has **What the AI sees**, the page text with name, email and phone masked (the event logs counts only), and **Open full CV**, which opens the sample PDF only for roles allowed to see that CV.
 

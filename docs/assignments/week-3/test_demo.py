@@ -87,6 +87,20 @@ class WorkflowTests(unittest.TestCase):
         self.assertFalse(extracts[0]["properties"]["cache_hit"])
         self.assertTrue(extracts[-1]["properties"]["cache_hit"])
 
+    def test_review_metric_counts_each_decision_once(self):
+        recruiter = self.actor("carbon-recruiter")
+        job = self.finish(recruiter, self.intake(recruiter, ["cb-banking", "cb-partial"]))
+        path = "/cvs/cb-banking/pdf?job=" + job["id"]
+        self.assertEqual(self.raw(path, recruiter)[0], 200)
+        self.assertEqual(self.raw(path, recruiter)[0], 200)
+        review = "/jobs/" + job["id"] + "/review"
+        for profile in ["cb-banking", "cb-banking", "cb-partial"]:
+            self.api(review, {"profile": profile}, recruiter)
+        events = self.api("/events", token=recruiter)
+        flags = [e["properties"]["pdf_requested_before_review"] for e in events
+                 if e["event_name"] == "candidate_reviewed"]
+        self.assertEqual(flags, [True, False])
+
     def test_executive_and_pod_scope(self):
         carbon = self.actor("carbon-recruiter")
         executive = self.actor("carbon-executive")
@@ -142,6 +156,17 @@ class WorkflowTests(unittest.TestCase):
         result = self.api("/carbon/handoff", {}, payroll)
         self.assertEqual(result["payroll_reference"], held["payroll_reference"])
         self.assertEqual(released["payroll_reference"], held["payroll_reference"])
+
+    def test_guest_and_preview_share_masked_page_evidence(self):
+        profile = self.demo.cvs["si-shared"].copy()
+        self.demo.cvs = {**self.demo.cvs, "si-shared": profile}
+        profile["identity"] = {"name": "Sample Reviewer"}
+        profile["pages"] = ["SAMPLE REVIEWER, sample@example.invalid, +1 202 555 0123", None]
+        token = self.actor("silico-us")
+        packet = self.api("/blind-packet", {"profile": "si-shared"}, token, expected=201)
+        guest = parse_qs(urlsplit(packet["guest_path"]).query)["guest"][0]
+        self.assertEqual(packet["preview"], self.api("/guest?" + urlencode({"token": guest})))
+        self.assertEqual(packet["preview"]["evidence"], ["[NAME], [EMAIL], [PHONE]"])
 
     def test_blind_guest_view_and_confirmed_placement(self):
         us, eu = self.actor("silico-us"), self.actor("silico-eu")
