@@ -23,6 +23,11 @@ const trailLabels = {
   unlock: "lifted the mock payroll lock",
 };
 const screeningHint = "Sample CVs are already imported. Select them and start screening.";
+const reviewReasons = {
+  ai_off: "AI off for this client · needs manual review",
+  ai_unavailable: "AI unavailable · needs manual review",
+  unreadable_page: "Unreadable page · needs manual review",
+};
 const releasePayroll = ["unlock", "carbon-payroll", "Lift mock payroll lock", "The handoff is held. Lift the lock to acknowledge it under the same reference."];
 
 function usd(value) {
@@ -44,9 +49,9 @@ function node(name, text, className) {
   return element;
 }
 
-async function api(path, { body, key, authenticate = true } = {}) {
+async function api(path, { body, key, authenticate = true, token = state.token } = {}) {
   const headers = {};
-  if (authenticate && state.token) headers.Authorization = "Bearer " + state.token;
+  if (authenticate && token) headers.Authorization = "Bearer " + token;
   if (key) headers["Idempotency-Key"] = key;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetch("/api" + path, {
@@ -213,7 +218,8 @@ function showResults(results) {
   byId("results").replaceChildren(...results.map((row) => {
     const card = node("article", undefined, "result");
     const heading = row.focus + " · " + row.years + " years";
-    const status = row.reviewed ? "Recruiter review recorded" : row.needs_review ? "Unreadable page · needs manual review" : "All sample pages read";
+    const status = row.reviewed ? "Recruiter review recorded"
+      : row.needs_review ? reviewReasons[row.review_reason] || reviewReasons.unreadable_page : "All sample pages read";
     card.append(node("strong", heading), node("p", status));
     if (row.screening_source) {
       const score = Number.isFinite(row.match_score) ? " · score " + row.match_score : "";
@@ -225,7 +231,12 @@ function showResults(results) {
     const list = node("ul");
     for (const page of row.evidence) list.append(node("li", "Page " + page.page + " · " + page.excerpt));
     evidence.append(list);
-    card.append(evidence);
+    card.append(evidence, aiView(row.id));
+    const buttons = node("div", undefined, "actions");
+    const fullCv = node("button", "Open full CV", "secondary");
+    fullCv.type = "button";
+    action(fullCv, () => openFullCv(row.id));
+    buttons.append(fullCv);
     if (!row.reviewed) {
       const review = node("button", "Record recruiter review", "secondary");
       review.type = "button";
@@ -236,10 +247,91 @@ function showResults(results) {
         message("Recruiter review recorded.");
         await refreshEvents();
       });
-      card.append(review);
+      buttons.append(review);
     }
+    card.append(buttons);
     return card;
   }));
+}
+
+// "What the AI sees": loads the masked page text the first time the section is opened.
+function aiView(profile) {
+  const details = node("details");
+  details.append(node("summary", "What the AI sees"));
+  details.addEventListener("toggle", async () => {
+    if (!details.open || details.dataset.loaded) return;
+    details.dataset.loaded = "true";
+    try {
+      const view = await api("/cvs/" + encodeURIComponent(profile) + "/ai-view");
+      const fields = Object.entries(view.masked_by_field).filter(([, count]) => count > 0).map(([field]) => field);
+      const note = view.pii_masked_count + " personal detail" + (view.pii_masked_count === 1 ? "" : "s") +
+        " masked before the AI" + (fields.length ? " (" + fields.join(", ") + ")" : "") +
+        (view.unreadable_pages ? " · " + view.unreadable_pages + " unreadable page(s) not sent" : "");
+      const list = node("ul");
+      for (const page of view.pages) list.append(node("li", "Page " + page.page + " · " + page.excerpt.replaceAll("\n", " · ")));
+      details.append(node("p", note), list);
+      await refreshEvents();
+    } catch (error) {
+      delete details.dataset.loaded;
+      message(error.message, true);
+    }
+  });
+  return details;
+}
+
+async function openFullCv(profile) {
+  // Open the tab during the click so pop-up blockers allow it, then load the PDF the server allowed.
+  const tab = window.open("", "_blank");
+  try {
+    const response = await fetch("/api/cvs/" + encodeURIComponent(profile) + "/pdf",
+      { headers: { Authorization: "Bearer " + state.token } });
+    if (!response.ok) throw new Error((await response.json()).error || "The full CV is unavailable.");
+    const url = URL.createObjectURL(await response.blob());
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    if (tab) tab.location.href = url;
+    else if (!window.open(url, "_blank")) {
+      message("The browser blocked the new tab. Allow pop-ups for this page, then open the full CV again.", true);
+      return;
+    }
+    message("Full CV opened. Only roles allowed to see this CV can open it.");
+  } catch (error) {
+    if (tab) tab.close();
+    throw error;
+  } finally {
+    await refreshEvents();
+  }
+}
+
+// FDE controls: the drawer's switches use the presenter's own FDE session, not the selected demo role.
+async function fdeApi(path, body) {
+  const session = await api("/session", { body: { actor: "fde" }, authenticate: false });
+  return api(path, { body, token: session.token });
+}
+
+function showFde(settings) {
+  byId("ai-carbon").checked = settings.ai_enabled.carbon;
+  byId("ai-silico").checked = settings.ai_enabled.silico;
+  byId("ai-failure").checked = settings.simulate_ai_failure;
+}
+
+async function refreshFde() {
+  showFde(await fdeApi("/fde"));
+}
+
+function fdeSwitch(input, path, body, describe) {
+  input.addEventListener("change", async () => {
+    input.disabled = true;
+    try {
+      showFde(await fdeApi(path, body(input.checked)));
+      message(describe(input.checked));
+      if (state.token) await refreshEvents();
+    } catch (error) {
+      input.checked = !input.checked;
+      message(error.message, true);
+    } finally {
+      input.disabled = false;
+    }
+  });
 }
 
 function updateScreeningReview(job) {
@@ -318,9 +410,21 @@ if (guest) {
   action(byId("reset-demo"), async () => {
     await api("/reset", { body: {} });
     byId("years").value = "0";
+    await refreshFde();
     await selectRole();
-    message("Demo reset: jobs, approvals, packets, guest links and events cleared.");
+    message("Demo reset: jobs, approvals, packets, guest links, events and FDE switches cleared.");
   });
+  const clients = { carbon: "Carbon Bank", silico: "Silico" };
+  for (const input of [byId("ai-carbon"), byId("ai-silico")]) {
+    const tenant = input.dataset.tenant;
+    fdeSwitch(input, "/fde/ai-switch", enabled => ({ tenant, enabled }), enabled => enabled
+      ? clients[tenant] + " AI screening is on."
+      : clients[tenant] + " AI screening is off. Its new screenings go straight to manual review; the other client is unaffected.");
+  }
+  fdeSwitch(byId("ai-failure"), "/fde/ai-failure", enabled => ({ enabled }), enabled => enabled
+    ? "AI failure simulation is on. New screenings fall back to manual review."
+    : "AI failure simulation is off.");
+  refreshFde().catch(error => message(error.message, true));
   window.addEventListener("focus", () => {
     if (state.token) refreshEvents().catch(error => message(error.message, true));
   });

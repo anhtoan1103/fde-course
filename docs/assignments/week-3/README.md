@@ -26,6 +26,10 @@ To try one CV on its own, choose **Carbon Bank · Recruiter**, expand **Choose s
 
 The worker uses prepared page data. The guest view omits identity fields and private notes. Page excerpts are copied as written, with no text scan, so use synthetic sample CVs for the demo. The default Compose setup runs with mock scoring (so the AI cost is a mock price), VN-PaySync, and Bench ERP.
 
+Each screening result also has **What the AI sees**, the page text with name, email and phone masked (the event logs counts only), and **Open full CV**, which opens the sample PDF only for roles allowed to see that CV.
+
+The **FDE controls** drawer holds an AI screening switch per client, a **Simulate AI failure** drill, and **Live events**. With a client's AI off, or the failure drill on, new screenings go to manual review and the job still completes. **Reset demo** turns the switches back to their defaults.
+
 **Live events** shows the latest JSON. [Recorded Docker rehearsal](telemetry-rehearsal.json)
 
 ## Tests and shutdown

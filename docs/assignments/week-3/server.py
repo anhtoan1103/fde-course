@@ -12,12 +12,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import threading
 import time
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
+from zipfile import ZipFile
 
 
 HERE = Path(__file__).resolve().parent
@@ -40,7 +42,33 @@ ACTORS = {
     "carbon-executive": Staff("carbon", "executive reviewer"),
     "silico-us": Staff("silico", "recruiter", "us"),
     "silico-eu": Staff("silico", "recruiter", "eu"),
+    # The presenter's role for the FDE controls drawer. It is not in the role menu and sees no CVs.
+    "fde": Staff("fde", "fde operator", "all"),
 }
+TENANTS = ("carbon", "silico")
+EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+PHONE_PATTERN = re.compile(r"\+?\d[\d ().-]{7,}\d")
+AI_OFF_SOURCE = "AI off for this client, sent to manual review"
+AI_UNAVAILABLE_SOURCE = "AI unavailable, sent to manual review"
+
+
+def mask_text(text, identity, counts):
+    """Replace the candidate's name, any email and any phone number with placeholders; count each kind."""
+    name = identity.get("name")
+    if name:
+        text, found = re.subn(re.escape(name), "[NAME]", text)
+        counts["name"] += found
+    text, found = EMAIL_PATTERN.subn("[EMAIL]", text)
+    counts["email"] += found
+
+    def phone(match):
+        # Years such as 2019-2023 have too few digits to count as a phone number.
+        if 9 <= sum(char.isdigit() for char in match.group()) <= 15:
+            counts["phone"] += 1
+            return "[PHONE]"
+        return match.group()
+
+    return PHONE_PATTERN.sub(phone, text), counts
 
 
 def cv(identifier, tenant, pods, page_count, focus, *, executive=False, unreadable=None, evidence=None):
@@ -61,7 +89,9 @@ def cv(identifier, tenant, pods, page_count, focus, *, executive=False, unreadab
         "executive": executive, "tier": "exec_band_L9" if executive else "standard", "years": page_count + 2,
         "pod_notes": {"us": "US pod fixture: verify deployment experience.",
                       "eu": "EU pod fixture: verify contract timing."} if identifier == "si-shared" else {},
-        "identity": {"name": f"Synthetic Applicant {identifier}", "email": f"{identifier}@example.invalid"},
+        "identity": {"name": f"Synthetic Applicant {identifier}", "email": f"{identifier}@example.invalid",
+                     "phone": "+84 900 " + "{0:03d} {1:03d}".format(*divmod(int(hashlib.sha256(
+                         identifier.encode()).hexdigest(), 16) % 1_000_000, 1000))},
     }
 
 
@@ -147,13 +177,14 @@ class APIError(Exception):
 
 
 class Demo:
-    def __init__(self, scoring_adapter=None, *, catalog=None):
+    def __init__(self, scoring_adapter=None, *, catalog=None, pdf_archive=HERE / "synthetic-cvs.zip"):
         self.secret = secrets.token_bytes(32)
         self.lock = threading.RLock()
         self.pool = ThreadPoolExecutor(max_workers=2)
         self.scoring_adapter = scoring_adapter
         self.cvs, self.boards = (CVS, BOARDS) if catalog is None else catalog
         self.fixture_storage = "built-in" if catalog is None else "postgresql"
+        self.pdf_archive = pdf_archive
         self.reset()
 
     def reset(self):
@@ -172,6 +203,8 @@ class Demo:
             self.reservations = {}
             self.placements = {}
             self.erp = {}
+            self.ai_enabled = dict.fromkeys(TENANTS, True)
+            self.simulate_ai_failure = False
         return {"status": "reset"}
 
     def token(self, claims):
@@ -229,6 +262,75 @@ class Demo:
         return {"executive_only_count": count}
 
     @staticmethod
+    def ai_input(item):
+        """Build the page text the AI receives: each sample page as printed, with personal data masked.
+
+        Every sample PDF page prints the candidate's name and email above the page text; the phone
+        line is included here too. Unreadable pages send nothing.
+        """
+        identity = item.get("identity") or {}
+        header = "\n".join(identity[field] for field in ("name", "email", "phone") if identity.get(field))
+        counts = dict.fromkeys(("name", "email", "phone"), 0)
+        pages = []
+        for number, text in enumerate(item["pages"], 1):
+            if text:
+                masked, counts = mask_text(f"{header}\n{text}" if header else text, identity, counts)
+                pages.append({"page": number, "excerpt": masked})
+        return pages, counts
+
+    def ai_view(self, staff, profile):
+        item = self.visible(staff, profile)
+        pages, counts = self.ai_input(item)
+        # Counts only: the masked values themselves never reach the event log.
+        self.event("pii_masked", "open what the AI sees", staff,
+                   pii_masked_count=sum(counts.values()), masked_by_field=counts)
+        return {"pages": pages, "pii_masked_count": sum(counts.values()), "masked_by_field": counts,
+                "unreadable_pages": sum(1 for text in item["pages"] if not text)}
+
+    def full_cv(self, staff, profile):
+        item = self.visible(staff, profile)  # Same tenant, pod and executive-band rule as screening.
+        source = next((board for identifier, board in self.boards if identifier == profile), None)
+        try:
+            with ZipFile(self.pdf_archive) as archive:
+                pdf = archive.read(f"{item['tenant']}/{source}/{profile}.pdf")
+        except (OSError, KeyError):
+            raise APIError(404, "The sample PDF for this CV is unavailable")
+        # No CV id or tier: recruiters share this events feed and must not learn executive-band CVs exist.
+        self.event("full_cv_opened", "open full CV", staff, role=staff.role)
+        return pdf
+
+    @staticmethod
+    def fde_only(staff):
+        if staff.role != "fde operator":
+            raise APIError(403, "Only the FDE controls can change AI settings")
+
+    def fde_state(self, staff):
+        self.fde_only(staff)
+        return {"ai_enabled": dict(self.ai_enabled), "simulate_ai_failure": self.simulate_ai_failure}
+
+    def set_ai_switch(self, staff, tenant, enabled):
+        self.fde_only(staff)
+        if tenant not in TENANTS or type(enabled) is not bool:
+            raise APIError(400, "Choose carbon or silico and a true or false setting")
+        if self.ai_enabled[tenant] != enabled:
+            self.ai_enabled[tenant] = enabled
+            # Logged in the client's own context so that client's events panel shows it.
+            self.event("ai_feature_toggled", "FDE controls", Staff(tenant, staff.role, "all"),
+                       tenant=tenant, enabled=enabled)
+        return self.fde_state(staff)
+
+    def set_ai_failure(self, staff, enabled):
+        self.fde_only(staff)
+        if type(enabled) is not bool:
+            raise APIError(400, "Expected a true or false setting")
+        if self.simulate_ai_failure != enabled:
+            self.simulate_ai_failure = enabled
+            for tenant in TENANTS:
+                self.event("ai_failure_simulation_toggled", "FDE controls", Staff(tenant, staff.role, "all"),
+                           enabled=enabled)
+        return self.fde_state(staff)
+
+    @staticmethod
     def scope(staff):
         return staff.tenant, staff.pod, staff.role
 
@@ -273,10 +375,14 @@ class Demo:
             fingerprint = hashlib.sha256(json.dumps(item["pages"]).encode()).hexdigest()
             cache_key = self.scope(staff), profile, fingerprint, "parser-v1"
             with self.lock:
-                cached = self.cache.get(cache_key)
+                ai_on = self.ai_enabled[staff.tenant]
+                failing = self.simulate_ai_failure
+                # Saved results are AI output: skip them when the AI is off or its failure is being shown.
+                cached = self.cache.get(cache_key) if ai_on and not failing else None
             hit = cached is not None
             cost = 0
-            lab_failed = False
+            fallback = None
+            masked_count = 0
             if hit:
                 row = cached
             else:
@@ -286,28 +392,42 @@ class Demo:
                     "evidence": evidence, "needs_review": len(evidence) != len(item["pages"]),
                     "private_note": item["pod_notes"].get(staff.pod),
                 }
-                if self.scoring_adapter is not None:
-                    try:
-                        recommendation, cost = self.scoring_adapter.score(staff, profile, evidence)
-                        row.update(recommendation)
-                        if row["needs_review"]:
-                            row["decision"] = "review"
-                    except (OSError, ValueError, KeyError, TypeError):
-                        lab_failed = True
-                        row.update(needs_review=True, decision="review",
-                                   screening_source="lab unavailable · manual review")
+                row["review_reason"] = "unreadable_page" if row["needs_review"] else None
+                if not ai_on:
+                    row.update(needs_review=True, decision="review", review_reason="ai_off",
+                               screening_source=AI_OFF_SOURCE)
                 else:
-                    cost = 0.008
+                    # The AI receives only the masked page text, never the identity fields.
+                    ai_pages, masked = self.ai_input(item)
+                    masked_count = sum(masked.values())
+                    try:
+                        if failing:
+                            raise OSError("Simulated AI failure")
+                        if self.scoring_adapter is not None:
+                            recommendation, cost = self.scoring_adapter.score(staff, profile, ai_pages)
+                            row.update(recommendation)
+                            if row["needs_review"]:
+                                row["decision"] = "review"
+                        else:
+                            cost = 0.008
+                    except (OSError, ValueError, KeyError, TypeError):
+                        fallback = "simulated_failure" if failing else "lab_unavailable"
+                        cost = 0
+                        row.update(needs_review=True, decision="review", review_reason="ai_unavailable",
+                                   screening_source=AI_UNAVAILABLE_SOURCE)
             with self.lock:
                 if self.jobs.get(identifier) is not job:
                     return  # The demo was reset mid-job; keep the cleared state clean.
-                if not hit and not lab_failed:
+                if not hit and ai_on and fallback is None:
                     self.cache[cache_key] = row
                 job["results"].append(dict(row, reviewed=False))
                 job["ai_cost_usd"] = round(job["ai_cost_usd"] + cost, 6)
                 job["cache_hits"] += hit
                 self.event("cv_extracted", "background worker", staff, cache_hit=hit,
-                           token_cost_usd=cost, page_count=len(item["pages"]), lab_unavailable=lab_failed)
+                           token_cost_usd=cost, page_count=len(item["pages"]),
+                           lab_unavailable=fallback is not None, ai_enabled=ai_on, pii_masked_count=masked_count)
+                if fallback:
+                    self.event("ai_fallback_used", "background worker", staff, reason=fallback)
         with self.lock:
             if self.jobs.get(identifier) is not job:
                 return
@@ -502,7 +622,11 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self, status, value, mime="application/json"):
         raw = json.dumps(value, ensure_ascii=False).encode() if mime == "application/json" else value
         self.send_response(status)
-        self.send_header("Content-Type", f"{mime}; charset=utf-8")
+        if mime == "application/pdf":
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Disposition", 'inline; filename="sample-cv.pdf"')
+        else:
+            self.send_header("Content-Type", f"{mime}; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -536,7 +660,7 @@ class Handler(BaseHTTPRequestHandler):
             with demo.lock:
                 status, result = self.api(method, parts, body, parse_qs(path.query))
                 result = deepcopy(result)
-            self.reply(status, result)
+            self.reply(status, result, "application/pdf" if isinstance(result, bytes) else "application/json")
         except APIError as exc:
             self.reply(exc.status, {"error": str(exc)})
         except (ValueError, TypeError):
@@ -562,8 +686,15 @@ class Handler(BaseHTTPRequestHandler):
             if parts == ["api", "fixtures", "access-note"]:
                 return 200, demo.access_note(staff)
             if parts == ["api", "events"]:
-                context = {"tenant": staff.tenant, "pod": staff.pod}
-                return 200, [event for event in demo.events if event["tenant_context"] == context][-80:]
+                # FDE control events apply to every pod of a client, so they carry pod "all".
+                contexts = ({"tenant": staff.tenant, "pod": staff.pod}, {"tenant": staff.tenant, "pod": "all"})
+                return 200, [event for event in demo.events if event["tenant_context"] in contexts][-80:]
+            if parts == ["api", "fde"]:
+                return 200, demo.fde_state(staff)
+            if len(parts) == 4 and parts[:2] == ["api", "cvs"] and parts[3] == "ai-view":
+                return 200, demo.ai_view(staff, parts[2])
+            if len(parts) == 4 and parts[:2] == ["api", "cvs"] and parts[3] == "pdf":
+                return 200, demo.full_cv(staff, parts[2])
             if parts == ["api", "carbon"] and staff.tenant == "carbon":
                 return 200, dict(demo.requisition, payroll_locked=demo.payroll_locked)
             if len(parts) == 3 and parts[:2] == ["api", "jobs"]:
@@ -571,6 +702,10 @@ class Handler(BaseHTTPRequestHandler):
         elif method == "POST":
             if parts == ["api", "reset"]:
                 return 200, demo.reset()
+            if parts == ["api", "fde", "ai-switch"]:
+                return 200, demo.set_ai_switch(staff, body.get("tenant"), body.get("enabled"))
+            if parts == ["api", "fde", "ai-failure"]:
+                return 200, demo.set_ai_failure(staff, body.get("enabled"))
             if parts == ["api", "batches"]:
                 return 202, demo.queue(staff, self.headers.get("Idempotency-Key"), body.get("selected"))
             if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "filter":

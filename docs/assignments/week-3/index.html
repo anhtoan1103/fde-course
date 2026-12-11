@@ -130,15 +130,27 @@
           </details>
         </section>
       </div>
-      <section class="panel console" aria-labelledby="events-title">
-        <div class="console-header">
-          <h2 id="events-title">Live events</h2>
-          <button id="refresh" type="button" class="secondary">Refresh</button>
-        </div>
-        <pre id="latest-event" class="latest-event">Run a demo step to see its JSON here.</pre>
-        <details class="advanced">
-          <summary>Recent JSON events</summary>
-          <pre id="events">[]</pre>
+      <section class="panel console" aria-label="FDE controls">
+        <details id="fde-controls" open>
+          <summary>FDE controls</summary>
+          <fieldset>
+            <legend>AI screening per client</legend>
+            <div><label><input type="checkbox" id="ai-carbon" data-tenant="carbon" checked> Carbon Bank AI screening on</label></div>
+            <div><label><input type="checkbox" id="ai-silico" data-tenant="silico" checked> Silico AI screening on</label></div>
+          </fieldset>
+          <fieldset>
+            <legend>Failure drill</legend>
+            <div><label><input type="checkbox" id="ai-failure"> Simulate AI failure</label></div>
+          </fieldset>
+          <div class="console-header">
+            <h2 id="events-title">Live events</h2>
+            <button id="refresh" type="button" class="secondary">Refresh</button>
+          </div>
+          <pre id="latest-event" class="latest-event">Run a demo step to see its JSON here.</pre>
+          <details class="advanced">
+            <summary>Recent JSON events</summary>
+            <pre id="events">[]</pre>
+          </details>
         </details>
       </section>
     </div>

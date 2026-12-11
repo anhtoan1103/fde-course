@@ -1,7 +1,9 @@
 """HTTP checks for the three Week 3 flows and their recovery paths."""
 
 from datetime import datetime, timedelta
+from html.parser import HTMLParser
 import json
+from pathlib import Path
 import threading
 import time
 import unittest
@@ -237,6 +239,147 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(self.api("/events", token=us), [])
         fresh = self.finish(recruiter, self.intake(recruiter, ["cb-banking"]))
         self.assertEqual((fresh["ai_cost_usd"], fresh["cache_hits"]), (0.008, 0))
+
+    def raw(self, path, token=None):
+        headers = {"Authorization": "Bearer " + token} if token else {}
+        try:
+            response = urlopen(Request(self.url + "/api" + path, headers=headers), timeout=3)
+        except HTTPError as error:
+            response = error
+        with response:
+            return response.status, response.headers.get("Content-Type"), response.read()
+
+    def test_ai_switch_is_per_client(self):
+        fde, carbon, silico = self.actor("fde"), self.actor("carbon-recruiter"), self.actor("silico-us")
+        self.api("/fde/ai-switch", {"tenant": "carbon", "enabled": False}, carbon, expected=403)
+        self.api("/fde", token=silico, expected=403)
+        self.api("/fde/ai-switch", {"tenant": "other", "enabled": False}, fde, expected=400)
+        self.api("/fde/ai-switch", {"tenant": "carbon", "enabled": "no"}, fde, expected=400)
+        # Warm the cache first, so the switch must also bypass saved AI results.
+        self.finish(carbon, self.intake(carbon, ["cb-banking"], "warm"))
+        state = self.api("/fde/ai-switch", {"tenant": "carbon", "enabled": False}, fde)
+        self.assertEqual(state["ai_enabled"], {"carbon": False, "silico": True})
+        self.api("/fde/ai-switch", {"tenant": "carbon", "enabled": False}, fde)  # Repeat: no second event.
+        off = self.finish(carbon, self.intake(carbon, ["cb-banking", "cb-partial"]))
+        self.assertEqual(off["ai_cost_usd"], 0)
+        self.assertEqual(off["cache_hits"], 0)
+        for row in off["results"]:
+            self.assertEqual((row["needs_review"], row["decision"], row["review_reason"]), (True, "review", "ai_off"))
+            self.assertEqual(row["screening_source"], "AI off for this client, sent to manual review")
+        on = self.finish(silico, self.intake(silico, ["si-us"]))
+        self.assertEqual((on["ai_cost_usd"], on["results"][0]["needs_review"]), (0.008, False))
+        toggles = [e for e in self.api("/events", token=carbon) if e["event_name"] == "ai_feature_toggled"]
+        self.assertEqual(len(toggles), 1)
+        self.assertEqual(toggles[0]["properties"], {"tenant": "carbon", "enabled": False})
+        self.assertFalse(any(e["event_name"] == "ai_feature_toggled" for e in self.api("/events", token=silico)))
+        self.api("/jobs/" + off["id"] + "/complete-review", {}, carbon, expected=409)
+        for profile in ("cb-banking", "cb-partial"):
+            self.api("/jobs/" + off["id"] + "/review", {"profile": profile}, carbon)
+        self.api("/jobs/" + off["id"] + "/complete-review", {}, carbon)
+        self.api("/reset", {}, carbon)
+        self.assertEqual(self.api("/fde", token=fde)["ai_enabled"], {"carbon": True, "silico": True})
+
+    def test_simulated_ai_failure_falls_back_to_manual_review(self):
+        calls = []
+
+        class Scorer:
+            def score(self, staff, profile, evidence):
+                calls.append(profile)
+                return {"match_score": 0.7, "decision": "shortlist", "screening_source": "local TalentFlow lab"}, 0.01
+
+        self.demo.scoring_adapter = Scorer()
+        fde, us = self.actor("fde"), self.actor("silico-us")
+        self.finish(us, self.intake(us, ["si-us"], "warm"))
+        calls.clear()
+        self.assertTrue(self.api("/fde/ai-failure", {"enabled": True}, fde)["simulate_ai_failure"])
+        job = self.finish(us, self.intake(us, ["si-shared", "si-us"]))
+        self.assertEqual(calls, [])
+        self.assertEqual(job["ai_cost_usd"], 0)
+        for row in job["results"]:
+            self.assertEqual(row["screening_source"], "AI unavailable, sent to manual review")
+            self.assertEqual((row["decision"], row["review_reason"]), ("review", "ai_unavailable"))
+        for profile in ("si-shared", "si-us"):
+            self.api("/jobs/" + job["id"] + "/review", {"profile": profile}, us)
+        self.api("/jobs/" + job["id"] + "/complete-review", {}, us)
+        events = self.api("/events", token=us)
+        fallbacks = [e for e in events if e["event_name"] == "ai_fallback_used"]
+        self.assertEqual([e["properties"] for e in fallbacks], [{"reason": "simulated_failure"}] * 2)
+        self.assertTrue(any(e["event_name"] == "ai_failure_simulation_toggled" for e in events))
+        self.api("/fde/ai-failure", {"enabled": False}, fde)
+        again = self.finish(us, self.intake(us, ["si-shared"], "after"))
+        self.assertEqual((again["results"][0]["decision"], calls), ("shortlist", ["si-shared"]))
+
+    def test_personal_data_is_masked_before_the_ai(self):
+        sent = []
+
+        class Scorer:
+            def score(self, staff, profile, evidence):
+                sent.append(json.dumps(evidence, ensure_ascii=False))
+                return {"match_score": 0.6, "decision": "review", "screening_source": "local TalentFlow lab"}, 0.01
+
+        self.demo.scoring_adapter = Scorer()
+        recruiter = self.actor("carbon-recruiter")
+        identity = self.demo.cvs["cb-partial"]["identity"]
+        view = self.api("/cvs/cb-partial/ai-view", token=recruiter)
+        self.assertEqual([page["page"] for page in view["pages"]], [1, 2, 4])
+        self.assertEqual(view["masked_by_field"], {"name": 3, "email": 3, "phone": 3})
+        self.assertEqual((view["pii_masked_count"], view["unreadable_pages"]), (9, 1))
+        self.assertTrue(view["pages"][0]["excerpt"].startswith("[NAME]\n[EMAIL]\n[PHONE]\n"))
+        self.finish(recruiter, self.intake(recruiter, ["cb-partial"]))
+        events = self.api("/events", token=recruiter)
+        masked = [e for e in events if e["event_name"] == "pii_masked"]
+        self.assertEqual(masked[0]["properties"], {"pii_masked_count": 9, "masked_by_field": view["masked_by_field"]})
+        extracted = [e for e in events if e["event_name"] == "cv_extracted"]
+        self.assertEqual(extracted[0]["properties"]["pii_masked_count"], 9)
+        for text in (json.dumps(view, ensure_ascii=False), sent[0], json.dumps(events, ensure_ascii=False)):
+            for value in identity.values():
+                self.assertNotIn(value, text)
+            self.assertNotIn("example.invalid", text)
+        self.assertIn("[NAME]", sent[0])
+        self.api("/cvs/cb-executive/ai-view", token=recruiter, expected=404)
+        self.api("/cvs/cb-partial/ai-view", expected=401)
+
+    def test_full_cv_only_for_roles_allowed_to_see_it(self):
+        recruiter, executive = self.actor("carbon-recruiter"), self.actor("carbon-executive")
+        status, mime, pdf = self.raw("/cvs/cb-banking/pdf", recruiter)
+        self.assertEqual((status, mime), (200, "application/pdf"))
+        self.assertTrue(pdf.startswith(b"%PDF"))
+        self.assertEqual(self.raw("/cvs/cb-executive/pdf", recruiter)[0], 404)
+        self.assertEqual(self.raw("/cvs/cb-executive/pdf", executive)[0], 200)
+        self.assertEqual(self.raw("/cvs/si-us/pdf", recruiter)[0], 404)
+        self.assertEqual(self.raw("/cvs/si-us/pdf", self.actor("silico-eu"))[0], 404)
+        self.assertEqual(self.raw("/cvs/si-us/pdf", self.actor("silico-us"))[0], 200)
+        self.assertEqual(self.raw("/cvs/cb-banking/pdf")[0], 401)
+        self.assertEqual(self.raw("/cvs/cb-banking/pdf", self.actor("fde"))[0], 404)
+        events = self.api("/events", token=recruiter)
+        opened = [e["properties"] for e in events if e["event_name"] == "full_cv_opened"]
+        self.assertEqual(opened, [{"role": "recruiter"}, {"role": "executive reviewer"}])
+        # The recruiter shares this feed, so it must not reveal executive-band CVs.
+        for detail in ("cb-executive", "exec_band", "executive_band", "Executive accounting", "example.invalid"):
+            self.assertNotIn(detail, json.dumps(events))
+
+    def test_fde_drawer_holds_switches_and_live_events(self):
+        class Drawer(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.depth, self.inside = 0, set()
+
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if self.depth:
+                    self.depth += tag == "details"
+                    self.inside.add(attrs.get("id"))
+                elif attrs.get("id") == "fde-controls":
+                    self.depth = 1
+
+            def handle_endtag(self, tag):
+                if self.depth and tag == "details":
+                    self.depth -= 1
+
+        drawer = Drawer()
+        drawer.feed(Path(__file__).with_name("index.html").read_text(encoding="utf-8"))
+        self.assertLessEqual({"ai-carbon", "ai-silico", "ai-failure", "events-title", "latest-event", "events",
+                              "refresh"}, drawer.inside)
 
     def test_reset_during_running_job_leaves_state_clean(self):
         recruiter = self.actor("carbon-recruiter")
