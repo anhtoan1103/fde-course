@@ -29,6 +29,17 @@ Test `https://demo.toan.uk` in a private window. Confirm Access requires sign-in
 
 Open **Demo controls and live events** as a recruiter. Each tenant has its own AI switch and failure drill. Run a new sample batch after changing a switch. Uploaded PDFs continue to use local keyword screening. For a sample CV, **Preview masked AI input** shows the text prepared for the scorer and **Open sample PDF** opens the original. The review event records whether the recruiter requested the sample PDF before reviewing it. Silico guest excerpts mask known candidate names, email addresses and common phone formats. Review other identifying details before sharing.
 
+## Download CVs for the demo
+
+Choose **CV screening**, select the PDFs, then click **Upload CVs**.
+
+| File | What to try |
+| --- | --- |
+| [New fictional candidate](samples/new-cv-minh-an-tran.pdf) | Upload this four-page CV to try a candidate outside the built-in catalog. |
+| [Data engineer](samples/cb-data-engineer.pdf) and [duplicate copy](samples/cb-data-engineer-duplicate.pdf) | Select both files in one batch to see the duplicate merge. |
+| [Scanned CV](samples/cb-scan-only.pdf) | Upload this image-only PDF to see the manual review path. |
+| [Full synthetic CV catalog](synthetic-cvs.zip) | Extract the ZIP, then choose PDFs from the tenant and source folders. It contains 29 source records for 24 candidates. |
+
 ## Try the three workflows
 
 | Tab | First action | What to check |
