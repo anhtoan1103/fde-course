@@ -360,6 +360,8 @@ class Demo:
         self.approval_started = None
         self.payroll_locked = True
         self.packet = {}
+        self.interviews = {}
+        self.accepted_offers = {}
         self.packet_preparations = {}
         self.reservations = {}
         self.placements = {}
@@ -868,14 +870,16 @@ class Demo:
         if entry is not None and entry["profile"] != profile:
             raise APIError(409, "Start a new preparation for the changed profile")
         counts = dict.fromkeys(("name", "email", "phone"), 0)
+        self.check_submittal(staff, profile)
         packet_id = uuid4().hex
-        self.packet[packet_id] = staff, {
+        projection = {
             "brand": "Silico · Blind technical shortlist",
             "profile": "Candidate A", "focus": item["focus"], "experience_years": item["years"],
             "evidence": [mask_text(line, item["identity"], counts)[0] for line in item["pages"] if line],
         }
-        guest_claims = {"aud": "guest", "scope": "redacted:read", "id": packet_id, "tenant": staff.tenant,
-                        "pod": staff.pod, "exp": int(time.time()) + 300}
+        self.packet[packet_id] = staff, profile, projection
+        guest_claims = {"aud": "guest", "scope": "shortlist:review", "id": packet_id, "tenant": staff.tenant,
+                        "pod": staff.pod, "exp": int(time.time()) + 72 * 3600}
         token = self.token(guest_claims)
         self.event("blind_packet_created", "create blind CV", staff,
                    duration_sec=round(time.monotonic() - started, 6), raw_identity_fields=0)
@@ -883,20 +887,51 @@ class Demo:
             entry["generated"] = True
         staff_preview = {"name": item["identity"]["name"], "contact": item["identity"]["email"],
                          "pod_note": item["pod_notes"].get(staff.pod)}
-        return {"preview": self.packet[packet_id][1], "staff_preview": staff_preview,
-                "guest_path": f"/?guest={token}", "expires_in_sec": 300,
+        return {"preview": projection, "staff_preview": staff_preview, "packet_id": packet_id,
+                "guest_path": f"/?guest={token}", "expires_in_sec": 72 * 3600,
                 "expired_guest_path": "/?guest=" + self.token(dict(guest_claims, exp=1))}
 
-    def read_packet(self, token):
+    def guest_packet(self, token):
+        if not isinstance(token, str):
+            raise APIError(401, "Invalid guest link")
         claims = self.claims(token, "guest")
         packet = self.packet.get(claims.get("id"))
-        if not packet or claims.get("scope") != "redacted:read":
+        if not packet or claims.get("scope") != "shortlist:review":
             raise APIError(404, "Guest packet unavailable")
-        staff, projection = packet
+        staff, profile, projection = packet
         if (claims.get("tenant"), claims.get("pod")) != (staff.tenant, staff.pod):
             raise APIError(404, "Guest packet unavailable")
+        return staff, profile, projection
+
+    def read_packet(self, token):
+        staff, _, projection = self.guest_packet(token)
         self.event("guest_packet_viewed", "open guest link", staff, raw_identity_fields=0)
         return projection
+
+    def check_submittal(self, staff, profile):
+        if profile in self.placements or self.accepted_offers.get(profile) not in (None, staff.pod):
+            raise APIError(409, "Candidate unavailable for a new submission.")
+
+    def request_interview(self, token, signal):
+        staff, profile, _ = self.guest_packet(token)
+        if signal not in ("Technical depth", "Relevant project experience", "Client communication"):
+            raise APIError(400, "Choose a reason for the interview.")
+        self.check_submittal(staff, profile)
+        key = staff.pod, profile
+        if self.interviews.get(key, 0) <= time.time():
+            self.interviews[key] = time.time() + 48 * 3600
+            self.reservations[key] = True
+            self.event("guest_interview_requested", "request interview", staff, signal=signal)
+        return {"status": "Interview requested"}
+
+    def revoke_packet(self, staff, packet_id):
+        self.silico_only(staff)
+        packet = self.packet.get(packet_id)
+        if not packet or packet[0] != staff:
+            raise APIError(404, "Guest packet unavailable")
+        del self.packet[packet_id]
+        self.event("guest_link_revoked", "revoke guest access", staff)
+        return {"revoked": True}
 
     @staticmethod
     def silico_only(staff):
@@ -916,12 +951,29 @@ class Demo:
             days = item.get("bench_days")
             if days is None:
                 days = {"si-shared": 5, "si-us": 12, "si-eu": 8}[profile]
-            return {"available_in_days": days, "simulator": "Bench ERP", "reserved": reserved, "placed_here": False}
-        if action not in {"reserve", "handoff"}:
+            offer = self.accepted_offers.get(profile)
+            interviewing = self.interviews.get(key, 0) > time.time()
+            other_interview = any(other_profile == profile and pod != staff.pod and until > time.time()
+                                  for (pod, other_profile), until in self.interviews.items())
+            return {"interview_here": interviewing, "interview_elsewhere": other_interview,
+                    "offer_here": offer == staff.pod, "blocked": offer not in (None, staff.pod),
+                    "available_in_days": days, "simulator": "Bench ERP", "reserved": reserved, "placed_here": False}
+        if action not in {"reserve", "handoff", "accept-offer"}:
             raise APIError(404, "Unknown Bench ERP action")
         if placed and placed != staff.pod:
             self.event("pod_collision_blocked", "check confirmed placement", staff, collision_blocks=1)
             raise APIError(409, "This candidate has a confirmed placement and is unavailable")
+        if self.accepted_offers.get(profile) not in (None, staff.pod):
+            raise APIError(409, "Unavailable: offer accepted in another pod.")
+        if action == "accept-offer":
+            if placed:
+                raise APIError(409, "Placement is already complete.")
+            if profile not in self.accepted_offers:
+                if self.interviews.get(key, 0) <= time.time():
+                    raise APIError(409, "A current interview request is required.")
+                self.accepted_offers[profile] = staff.pod
+                self.event("offer_accepted", "record accepted offer", staff)
+            return {"status": "Offer accepted", "simulator": "Bench ERP"}
         if action == "reserve":
             self.reservations[key] = True
             self.event("pod_reserved", "tentative reservation", staff, collision_blocks=0)
@@ -1068,7 +1120,11 @@ class Handler(BaseHTTPRequestHandler):
                          "ai_controls": demo.ai_controls[actor.tenant]}
         if method == "GET" and parts == ["api", "guest"]:
             return 200, demo.read_packet(query.get("token", [""])[0])
+        if method == "POST" and parts == ["api", "guest", "interview"]:
+            return 200, demo.request_interview(body.get("token", ""), body.get("signal"))
         staff = self.staff_session()
+        if method == "POST" and len(parts) == 4 and parts[:2] == ["api", "blind-packet"] and parts[3] == "revoke":
+            return 200, demo.revoke_packet(staff, parts[2])
         if method == "POST" and parts == ["api", "ai-controls"]:
             if staff.role != "recruiter" or not self.local_controls():
                 raise APIError(403, "Only a local demo recruiter can change these controls.")

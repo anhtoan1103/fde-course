@@ -40,6 +40,13 @@ Choose **CV screening**, select the PDFs, then click **Upload CVs**.
 | [Scanned CV](samples/cb-scan-only.pdf) | Upload this image-only PDF to see the manual review path. |
 | [Full synthetic CV catalog](synthetic-cvs.zip) | Extract the ZIP, then choose PDFs from the tenant and source folders. It contains 29 source records for 24 candidates. |
 
+## Showcase the Silico interview and offer lock
+
+1. In **Silico blind shortlist**, choose the shared Platform engineering candidate in the US pod. Check availability, create a blind packet and open the guest link.
+2. In the guest tab, pick a technical discussion topic and click **Request interview**. Return to the recruiter tab and check availability again. The other pod sees a 48-hour interview warning without the first client's name.
+3. In the originating pod, click **Record accepted offer**. Check the same candidate from the other pod. New submissions and competing placements are now blocked. The originating pod can confirm placement.
+4. Click **Revoke guest link** on the original packet before switching roles, or keep the issuing recruiter tab open. Reload the guest link to verify it is unavailable. Links expire after 72 hours; revocation stops future access immediately. Demo server state is in memory.
+
 ## Try the three workflows
 
 | Tab | First action | What to check |

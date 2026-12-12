@@ -228,13 +228,15 @@
             <button type="button" data-bench="roll-offs">Check availability</button>
             <button type="button" id="packet" hidden>Create blind packet</button>
           </div>
+          <button type="button" id="accept-offer" hidden>Record accepted offer</button>
           <p id="bench-state" aria-live="polite" hidden></p>
           <div id="packet-comparison" hidden>
             <section class="outcome">
               <h3 id="client-preview-title" tabindex="-1">Client preview</h3>
               <div id="preview"></div>
               <div class="actions">
-                <p id="guest-row" hidden><a id="guest-link" target="_blank" rel="noopener noreferrer">Open signed guest view</a> · expires after 5 demo minutes</p>
+                <p id="guest-row" hidden><a id="guest-link" target="_blank" rel="noopener noreferrer">Open signed guest view</a> · expires after 72 hours</p>
+                <button type="button" id="revoke-guest" class="secondary">Revoke guest link</button>
                 <button type="button" id="packet-ready">Mark preview reviewed</button>
               </div>
               <details class="workflow-details">
@@ -279,6 +281,12 @@
   <main id="guest" hidden>
     <header class="mast"><div><p class="overline">Silico · Guest review</p><h1>Blind technical shortlist</h1></div></header>
     <section id="guest-preview" class="panel" role="status"></section>
+    <form id="interview-form" class="panel" hidden>
+      <label for="interview-signal">What would you like to explore?</label>
+      <select id="interview-signal"><option>Technical depth</option><option>Relevant project experience</option><option>Client communication</option></select>
+      <button type="submit">Request interview</button>
+    </form>
+    <p id="guest-response" role="status"></p>
   </main>
 </body>
 </html>

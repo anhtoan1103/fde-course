@@ -415,6 +415,38 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual([entry["payroll"] for entry in history if entry["action"] in {"handoff", "unlock"}],
                          ["held", "acknowledged", "acknowledged"])
 
+    def test_interview_warning_offer_lock_and_guest_revocation(self):
+        us, eu = self.actor("silico-us"), self.actor("silico-eu")
+        profile = {"profile": "si-shared"}
+        packet = self.api("/blind-packet", profile, us, expected=201)
+        other = self.api("/blind-packet", profile, eu, expected=201)
+        self.assertEqual(packet["expires_in_sec"], 72 * 3600)
+        def request_for(link):
+            return {"token": parse_qs(urlsplit(link["guest_path"]).query)["guest"][0],
+                    "signal": "Technical depth"}
+        request = request_for(packet)
+        self.api("/bench/accept-offer", profile, us, expected=409)
+        self.api("/guest/interview", request)
+        self.api("/guest/interview", request)
+        status = self.api("/bench/roll-offs", profile, eu)
+        self.assertTrue(status["interview_elsewhere"])
+        self.assertFalse(status["blocked"])
+        events = self.api("/events", token=us)
+        self.assertEqual(sum(e["event_name"] == "guest_interview_requested" for e in events), 1)
+        self.api("/bench/accept-offer", profile, us)
+        self.assertTrue(self.api("/bench/roll-offs", profile, eu)["blocked"])
+        self.api("/bench/accept-offer", profile, eu, expected=409)
+        self.api("/blind-packet", profile, eu, expected=409)
+        self.api("/guest/interview", request_for(other), expected=409)
+        self.api("/bench/reserve", profile, eu, expected=409)
+        self.api("/bench/handoff", profile, eu, expected=409)
+        revoke = "/blind-packet/" + packet["packet_id"] + "/revoke"
+        self.api(revoke, {}, eu, expected=404)
+        self.api(revoke, {}, us)
+        self.api("/guest?" + urlencode({"token": request["token"]}), expected=404)
+        self.api("/guest/interview", request, expected=404)
+        self.api("/bench/handoff", profile, us)
+
     def test_blind_guest_view_and_confirmed_placement(self):
         us, eu = self.actor("silico-us"), self.actor("silico-eu")
         prep = self.api("/blind-packet/start", {"profile": "si-shared"}, us, expected=201)

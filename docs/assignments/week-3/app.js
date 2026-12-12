@@ -946,6 +946,7 @@ function resetPacket() {
   byId("packet-ready").hidden = false;
   byId("packet-comparison").hidden = true;
   byId("guest-row").hidden = true;
+  byId("accept-offer").hidden = true;
   setSilicoStep(0, "Choose a candidate and check their bench availability.");
 }
 
@@ -959,13 +960,21 @@ function setSilicoStep(active, instruction) {
 }
 
 function setBenchAction(next, canSwitch = false) {
-  for (const button of document.querySelectorAll("[data-bench]")) button.hidden = button.dataset.bench !== next;
+  for (const button of document.querySelectorAll("[data-bench]")) button.hidden = button.dataset.bench !== "roll-offs" && button.dataset.bench !== next;
   byId("switch-pod").hidden = !canSwitch;
   byId("silico-placement").hidden = !canSwitch && next !== "reserve" && next !== "handoff";
 }
 
 function showBenchStatus(data) {
+  byId("accept-offer").hidden = !data.interview_here || data.offer_here || data.blocked;
   byId("bench-state").dataset.error = "false";
+  if (data.blocked || data.interview_elsewhere || data.interview_here || data.offer_here) {
+    const label = data.blocked ? "Unavailable · offer accepted in another pod"
+      : data.offer_here ? "Offer accepted in this pod"
+      : data.interview_here ? "Interview requested in this pod" : "Interviewing in another pod · 48-hour review window";
+    setOutcome("bench-state", label);
+    return;
+  }
   setOutcome("bench-state", data.available_in_days === 0 ? "Bench ERP · Available today"
     : Number.isInteger(data.available_in_days) ? "Bench ERP · Roll-off in " + data.available_in_days + " days"
     : data.simulator ? data.simulator + " · " + data.status + (data.reference ? " · " + data.reference : "")
@@ -990,8 +999,24 @@ if (guest) {
   byId("staff").hidden = true;
   byId("guest").hidden = false;
   api("/guest?token=" + encodeURIComponent(guest), { authenticate: false })
-    .then(packet => blindView(byId("guest-preview"), packet))
+    .then(packet => {
+      blindView(byId("guest-preview"), packet);
+      byId("interview-form").hidden = false;
+    })
     .catch(error => { byId("guest-preview").textContent = error.message; });
+  byId("interview-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = event.submitter;
+    button.disabled = true;
+    try {
+      await api("/guest/interview", {authenticate: false, body: {token: guest, signal: byId("interview-signal").value}});
+      byId("interview-form").hidden = true;
+      byId("guest-response").textContent = "Interview requested. Your recruiter has been notified in the workbench.";
+    } catch (error) {
+      byId("guest-response").textContent = error.message;
+      button.disabled = false;
+    }
+  });
 } else {
   const launch = new URLSearchParams(location.search);
   const launchActor = launch.get("actor");
@@ -1294,6 +1319,8 @@ if (guest) {
       ["Private pod note", packet.staff_preview.pod_note ?? "No note for this pod"],
     ]);
     byId("packet-comparison").hidden = false;
+    preparation.packetId = packet.packet_id;
+    byId("revoke-guest").hidden = false;
     byId("guest-link").href = packet.guest_path;
     byId("expired-guest-link").href = packet.expired_guest_path;
     byId("guest-row").hidden = false;
@@ -1301,6 +1328,26 @@ if (guest) {
     byId("packet").hidden = true;
     setSilicoStep(2, "Open the signed guest view to check what the client can see, then mark the preview reviewed.");
     byId("client-preview-title").focus();
+    await refreshEvents();
+  });
+  action(byId("revoke-guest"), async () => {
+    const prep = state.preparation;
+    if (!prep?.packetId) return;
+    await api("/blind-packet/" + prep.packetId + "/revoke", {body: {}});
+    if (state.preparation !== prep) return;
+    byId("guest-row").hidden = true;
+    byId("revoke-guest").hidden = true;
+    message("Guest access revoked.");
+    await refreshEvents();
+  });
+  action(byId("accept-offer"), async () => {
+    const profile = byId("profile").value;
+    const session = state.session;
+    await api("/bench/accept-offer", {body: {profile}});
+    if (session !== state.session || byId("profile").value !== profile) return;
+    byId("accept-offer").hidden = true;
+    setOutcome("bench-state", "Offer accepted. Other pods can no longer submit this candidate.");
+    setBenchAction("handoff", true);
     await refreshEvents();
   });
   action(byId("packet-ready"), async () => {
@@ -1328,7 +1375,10 @@ if (guest) {
     const data = await api("/bench/roll-offs", { body: { profile } });
     if (session !== state.session || profile !== byId("profile").value) return;
     showBenchStatus(data);
-    if (data.placed_here) {
+    if (data.blocked) {
+      setBenchAction(null, true);
+      setSilicoStep(5, "Submission blocked. Choose another candidate.");
+    } else if (data.placed_here) {
       setBenchAction(null, true);
       setSilicoStep(5, "The placement has been confirmed in this pod.");
     } else if (data.reserved) {
@@ -1353,6 +1403,22 @@ if (guest) {
         showBenchStatus(data);
         if (button.dataset.bench === "roll-offs") {
           setBenchAction(null);
+          if (data.blocked || data.status === "confirmed placement") {
+            byId("packet").hidden = true;
+            setBenchAction(null, true);
+            setSilicoStep(5, "This candidate is unavailable for a new submission.");
+            return;
+          }
+          if (data.offer_here || data.interview_here) {
+            byId("packet").hidden = true;
+            setBenchAction(data.offer_here ? "handoff" : null, true);
+            setSilicoStep(3, data.offer_here ? "Confirm placement after onboarding is agreed." : "Record acceptance only after the candidate accepts an offer.");
+            return;
+          }
+          if (state.preparation?.packetId) {
+            setBenchAction(data.reserved ? "handoff" : "reserve", true);
+            return;
+          }
           byId("packet").hidden = false;
           setSilicoStep(1, "Create the blind packet for the selected candidate.");
           byId("packet").focus();
