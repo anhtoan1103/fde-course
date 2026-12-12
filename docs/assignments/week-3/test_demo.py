@@ -1,6 +1,7 @@
 """HTTP checks for the three Week 3 flows and their recovery paths."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
 import threading
@@ -414,6 +415,71 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(branch["role"], "branch manager")
         self.assertEqual([entry["payroll"] for entry in history if entry["action"] in {"handoff", "unlock"}],
                          ["held", "acknowledged", "acknowledged"])
+
+    def test_interview_retry_does_not_extend_the_48_hour_window(self):
+        start = int(time.time())
+        profile = {"profile": "si-shared"}
+        with patch("server.time.time", return_value=start) as clock:
+            us = self.actor("silico-us")
+            packet = self.api("/blind-packet", profile, us, expected=201)
+            guest = parse_qs(urlsplit(packet["guest_path"]).query)["guest"][0]
+            request = {"token": guest, "signal": "Technical depth"}
+            self.api("/guest/interview", request)
+            clock.return_value = start + 48 * 3600 - 1
+            eu = self.actor("silico-eu")
+            us = self.actor("silico-us")
+            self.api("/guest/interview", request)
+            self.assertTrue(self.api("/bench/roll-offs", profile, eu)["interview_elsewhere"])
+            clock.return_value += 1
+            self.assertFalse(self.api("/bench/roll-offs", profile, eu)["interview_elsewhere"])
+            self.api("/bench/accept-offer", profile, us, expected=409)
+            self.api("/guest/interview", request)
+            self.assertTrue(self.api("/bench/roll-offs", profile, eu)["interview_elsewhere"])
+
+    def test_guest_link_expires_for_both_reading_and_requesting_an_interview(self):
+        start = int(time.time())
+        profile = {"profile": "si-shared"}
+        with patch("server.time.time", return_value=start) as clock:
+            packet = self.api("/blind-packet", profile, self.actor("silico-us"), expected=201)
+            guest = parse_qs(urlsplit(packet["guest_path"]).query)["guest"][0]
+            route = "/guest?" + urlencode({"token": guest})
+            clock.return_value = start + 72 * 3600 - 1
+            self.api(route)
+            clock.return_value += 1
+            self.api(route, expected=401)
+            self.api("/guest/interview", {"token": guest, "signal": "Technical depth"}, expected=401)
+            status = self.api("/bench/roll-offs", profile, self.actor("silico-us"))
+            self.assertFalse(status["interview_here"])
+            self.assertFalse(status["reserved"])
+
+    def test_only_one_pod_can_accept_competing_offers(self):
+        profile = {"profile": "si-shared"}
+        recruiters = [self.actor("silico-us"), self.actor("silico-eu")]
+        for recruiter in recruiters:
+            packet = self.api("/blind-packet", profile, recruiter, expected=201)
+            guest = parse_qs(urlsplit(packet["guest_path"]).query)["guest"][0]
+            self.api("/guest/interview", {"token": guest, "signal": "Technical depth"})
+
+        ready = threading.Barrier(2, timeout=5)
+
+        def accept(recruiter):
+            ready.wait()
+            request = Request(self.url + "/api/bench/accept-offer", data=json.dumps(profile).encode(),
+                              headers={"Content-Type": "application/json", "Authorization": "Bearer " + recruiter})
+            try:
+                with urlopen(request, timeout=3) as response:
+                    return response.status
+            except HTTPError as error:
+                with error:
+                    return error.code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            statuses = list(pool.map(accept, recruiters))
+        self.assertCountEqual(statuses, [200, 409])
+        for recruiter, code in zip(recruiters, statuses):
+            status = self.api("/bench/roll-offs", profile, recruiter)
+            self.assertEqual(status["offer_here"], code == 200)
+            self.assertEqual(status["blocked"], code == 409)
 
     def test_interview_warning_offer_lock_and_guest_revocation(self):
         us, eu = self.actor("silico-us"), self.actor("silico-eu")
