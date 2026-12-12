@@ -1,14 +1,17 @@
 """HTTP checks for the three Week 3 flows and their recovery paths."""
 
 import json
+from io import BytesIO
+from pathlib import Path
 import threading
 import time
 import unittest
+from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
-from server import Demo, create_server
+from server import Demo, create_server, read_cv_pdf
 
 
 class WorkflowTests(unittest.TestCase):
@@ -66,6 +69,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(job["duplicates"], 1)
         self.assertEqual([len(row["evidence"]) for row in job["results"]], [7, 3])
         self.assertTrue(job["results"][1]["needs_review"])
+        self.assertEqual(job["results"][1]["missing_pages"], [3])
         complete = "/jobs/" + job["id"] + "/complete-review"
         self.api(complete, {}, recruiter, expected=409)
         self.api("/jobs/" + job["id"] + "/filter", {"minimum_years": 8}, recruiter)
@@ -83,6 +87,185 @@ class WorkflowTests(unittest.TestCase):
         extracts = [e for e in self.api("/events", token=recruiter) if e["event_name"] == "cv_extracted"]
         self.assertFalse(extracts[0]["properties"]["cache_hit"])
         self.assertTrue(extracts[-1]["properties"]["cache_hit"])
+
+    def test_image_only_cv_stays_in_review_without_scoring(self):
+        class Scorer:
+            def score(self, staff, profile, evidence):
+                if profile == "cb-scan-only":
+                    raise AssertionError("A CV without text must not reach the scorer")
+                return {"match_score": 0.8, "decision": "review"}, 0.008
+
+        self.demo.scoring_adapter = Scorer()
+        recruiter = self.actor("carbon-recruiter")
+        self.api("/batches", {"selected": []}, recruiter, "empty", expected=400)
+        job = self.finish(recruiter, self.intake(recruiter, ["cb-scan-only", "cb-data-engineer"]))
+        scan, readable = job["results"]
+        self.assertEqual(scan["decision"], "review")
+        self.assertTrue(scan["needs_review"])
+        self.assertIsNone(scan["years"])
+        self.assertNotIn("match_score", scan)
+        self.assertEqual(scan["missing_pages"], [1, 2, 3, 4, 5])
+        self.assertEqual(scan["evidence"], [])
+        self.assertEqual(len(readable["evidence"]), 5)
+        path = "/jobs/" + job["id"]
+        filtered = self.api(path + "/filter", {"minimum_years": 40}, recruiter)
+        self.assertEqual([row["id"] for row in filtered], ["cb-scan-only"])
+        self.api(path + "/complete-review", {}, recruiter, expected=409)
+        self.api(path + "/review", {"profile": "cb-scan-only"}, recruiter)
+        self.api(path + "/complete-review", {}, recruiter)
+        events = self.api("/events", token=recruiter)
+        failure = next(event for event in events if event["event_name"] == "cv_extraction_failed")
+        self.assertEqual(failure["properties"]["token_cost_usd"], 0)
+        self.assertEqual(failure["properties"]["page_count"], 5)
+
+    def test_job_requirements_use_cached_citations_without_rejecting_partial_cvs(self):
+        recruiter = self.actor("carbon-recruiter")
+        selected = ["cb-data-associate", "cb-data-engineer", "cb-scan-only"]
+        job = self.finish(recruiter, self.intake(recruiter, selected))
+        route = f"/jobs/{job['id']}/filter"
+        self.api(route, {"minimum_years": 0, "custom_position": True, "required_skills": [],
+                         "preferred_skills": ["SQL"]}, recruiter, expected=400)
+        custom_rows = self.api(route, {"minimum_years": 0, "custom_position": True,
+                                       "required_skills": ["Android"]}, recruiter)
+        self.assertFalse(any(row["job_match"]["status"] == "meets" for row in custom_rows))
+        rows = self.api(route, {"minimum_years": 5, "required_skills": ["sql", "PostgreSQL"]}, recruiter)
+        self.assertEqual([row["job_match"]["status"] for row in rows], ["meets", "review", "missing"])
+        self.assertEqual(rows[0]["job_match"]["skills"], [{"skill": "sql", "pages": [2]},
+                                                         {"skill": "PostgreSQL", "pages": [2]}])
+        self.assertEqual(rows[1]["id"], "cb-scan-only")
+        self.assertEqual(rows[2]["id"], "cb-data-associate")
+        ranked = self.api(route, {"minimum_years": 0, "required_skills": ["SQL"],
+                                  "preferred_skills": ["Airflow", "sql"]}, recruiter)
+        self.assertEqual([row["id"] for row in ranked[:2]], ["cb-data-engineer", "cb-data-associate"])
+        self.assertEqual(ranked[0]["job_match"]["preferred"], [{"skill": "Airflow", "pages": [2]}])
+        self.assertEqual(ranked[1]["job_match"]["status"], "meets")
+        next_rows = self.api(route, {"minimum_years": 0, "required_skills": ["Postgre"]}, recruiter)
+        self.assertFalse(any(row["job_match"]["status"] == "meets" for row in next_rows))
+        self.api(route, {"minimum_years": 0, "required_skills": ["SQL"] * 9}, recruiter, expected=400)
+        events = self.api("/events", token=recruiter)
+        self.assertEqual(sum(e["event_name"] == "cv_extracted" for e in events), 2)
+        self.assertNotIn("PostgreSQL", json.dumps(events))
+
+    def test_ai_review_verifies_quotes_and_checks_job_scope(self):
+        class StubReview:
+            model = "test-model"
+
+            def review(self, brief, criteria, pages):
+                return [
+                    {"index": 0, "page": 1, "quote": "data quality checks"},
+                    {"index": 1, "page": 2, "quote": "Android development"},
+                ], .001
+
+        recruiter = self.actor("carbon-recruiter")
+        job = self.finish(recruiter, self.intake(recruiter, ["cb-data-engineer", "cb-scan-only"]))
+        route = f"/jobs/{job['id']}/ai-review"
+        request = {"profile": "cb-data-engineer", "position": "Data Engineer",
+                   "required_skills": ["Data quality validation", "Android"]}
+        self.api(route, request, recruiter, expected=404)
+        self.demo.cv_review = StubReview()
+        self.api(route, request, self.actor("silico-us"), expected=404)
+        self.api(route, dict(request, profile="cb-scan-only"), recruiter, expected=400)
+        result = self.api(route, request, recruiter)
+        self.assertEqual(result["criteria"][0]["evidence"], {"page": 1, "quote": "data quality checks"})
+        self.assertIsNone(result["criteria"][1]["evidence"])
+        event = self.api("/events", token=recruiter)[-1]
+        self.assertEqual(event["event_name"], "cv_ai_reviewed")
+        self.assertEqual(event["properties"]["verified_count"], 1)
+        self.assertNotIn("data quality checks", json.dumps(event))
+
+    def test_pdf_upload_extracts_pages_and_reuses_the_batch(self):
+        recruiter = self.actor("carbon-recruiter")
+        samples = Path(__file__).parent / "samples"
+        names = ["cb-data-engineer.pdf"] * 5 + ["cb-scan-only.pdf"]
+        body = b"".join(
+            f'--upload\r\nContent-Disposition: form-data; name="files"; filename="{name}"\r\n\r\n'.encode()
+            + (samples / name).read_bytes() + b"\r\n" for name in names
+        ) + b"--upload--\r\n"
+        request = Request(self.url + "/api/batches/upload", data=body,
+                          headers={"Content-Type": "multipart/form-data; boundary=upload",
+                                   "Authorization": "Bearer " + recruiter, "Idempotency-Key": "pdf-test"})
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 202)
+            queued = json.load(response)
+        self.assertEqual(queued["duplicates"], 4)
+        self.assertEqual(queued["already_on_file"], 2)
+        job = self.finish(recruiter, queued)
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(json.load(response)["id"], job["id"])
+        self.assertEqual(job["reused"], 0)
+        request.add_header("Idempotency-Key", "pdf-new-batch")
+        with urlopen(request, timeout=5) as response:
+            repeat = self.finish(recruiter, json.load(response))
+        self.assertNotEqual(repeat["id"], job["id"])
+        self.assertEqual(repeat["duplicates"], 4)
+        self.assertEqual(repeat["already_on_file"], 2)
+        self.assertEqual(repeat["reused"], 1)
+        rows = self.api("/jobs/" + job["id"] + "/filter",
+                        {"minimum_years": 5, "required_skills": ["PostgreSQL"]}, recruiter)
+        self.assertEqual([row["job_match"]["status"] for row in rows], ["meets", "review"])
+        self.assertEqual(rows[0]["years"], 7)
+        self.assertTrue(rows[0]["already_on_file"])
+        self.assertEqual(rows[0]["job_match"]["skills"][0]["pages"], [2])
+        self.assertFalse(rows[0]["ai_eligible"])
+        self.assertEqual(rows[1]["missing_pages"], [1, 2, 3, 4, 5])
+        self.api("/jobs/" + job["id"], token=self.actor("silico-us"), expected=404)
+        self.assertNotIn("cb-data-engineer.pdf", json.dumps(self.api("/events", token=recruiter)))
+
+    def test_retry_extracts_only_missing_pages_of_an_unchanged_pdf(self):
+        from pypdf import PageObject, PdfReader, PdfWriter
+
+        samples = Path(__file__).parent / "samples"
+        readable = PdfReader(samples / "cb-data-engineer.pdf")
+        scan = PdfReader(samples / "cb-scan-only.pdf")
+        partial = PdfWriter()
+        for page in (readable.pages[0], scan.pages[0], readable.pages[1]):
+            partial.add_page(page)
+        stream = BytesIO()
+        partial.write(stream)
+        pages, _ = read_cv_pdf(stream.getvalue())
+        self.assertIsNone(pages[1])
+        saved = {number: page for number, page in enumerate(pages, 1) if page}
+        with patch.object(PageObject, "extract_text", autospec=True, side_effect=PageObject.extract_text) as extract:
+            retried, _ = read_cv_pdf(stream.getvalue(), saved)
+        self.assertEqual(retried, pages)
+        self.assertEqual(extract.call_count, 1)
+
+    def test_screening_resumes_and_processes_only_the_changed_cv(self):
+        recruiter = self.actor("carbon-recruiter")
+        other_pod = self.actor("silico-us")
+        queued = self.intake(recruiter, ["cb-banking", "cb-partial"])
+        self.assertEqual(self.api("/batches/lookup?key=batch", token=recruiter)["id"], queued["id"])
+        self.api("/batches/lookup?key=batch", token=other_pod, expected=404)
+        job = self.finish(recruiter, queued)
+        path = "/jobs/" + job["id"]
+        self.api(path + "/review", {"profile": "cb-partial", "decision": "shortlist"}, recruiter, expected=400)
+        marked = self.api(path + "/review", {"profile": "cb-partial", "decision": "shortlist",
+                                            "reason": "Recruiter verified equivalent experience"}, recruiter)
+        self.assertEqual(marked["results"][1]["recruiter_decision"]["decision"], "shortlist")
+        file = Path(__file__).parent / "samples" / "cb-data-engineer.pdf"
+        body = b'--cv\r\nContent-Disposition: form-data; name="files"; filename="revision.pdf"\r\n\r\n'
+        body += file.read_bytes() + b"\r\n--cv--\r\n"
+        request = Request(self.url + "/api" + path + "/replace/cb-partial", data=body,
+                          headers={"Content-Type": "multipart/form-data; boundary=cv",
+                                   "Authorization": "Bearer " + recruiter})
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.status, 202)
+            pending = json.load(response)
+        self.assertEqual(pending["replacement"], "cb-partial")
+        for _ in range(50):
+            updated = self.api(path, token=recruiter)
+            if not updated.get("replacement"):
+                break
+            time.sleep(.05)
+        self.assertEqual(updated["results"][0], job["results"][0])
+        revised = updated["results"][1]
+        self.assertEqual(revised["version"], 2)
+        self.assertFalse(revised["needs_review"])
+        self.assertNotIn("recruiter_decision", revised)
+        self.assertTrue(any("PostgreSQL" in page["excerpt"] for page in revised["evidence"]))
+        events = self.api("/events", token=recruiter)
+        self.assertEqual(sum(e["event_name"] == "cv_extracted" for e in events), 3)
+        self.assertNotIn("Recruiter verified equivalent experience", json.dumps(events))
 
     def test_executive_and_pod_scope(self):
         carbon = self.actor("carbon-recruiter")
@@ -119,16 +302,103 @@ class WorkflowTests(unittest.TestCase):
         events = self.api("/events", token=recruiter)
         self.assertTrue(any(event["properties"].get("lab_unavailable") for event in events))
 
+    def test_tenant_ai_controls_override_saved_scoring(self):
+        carbon = self.actor("carbon-recruiter")
+        silico = self.actor("silico-us")
+        self.api("/ai-controls", {"enabled": False}, self.actor("carbon-payroll"), expected=403)
+        self.finish(carbon, self.intake(carbon, ["cb-banking"], "warm"))
+        self.api("/ai-controls", {"enabled": False}, carbon)
+        disabled = self.finish(carbon, self.intake(carbon, ["cb-banking"], "off"))
+        self.assertTrue(disabled["results"][0]["needs_review"])
+        self.assertIn("AI off", disabled["results"][0]["screening_source"])
+        other = self.finish(silico, self.intake(silico, ["si-shared"], "other"))
+        self.assertFalse(other["results"][0]["needs_review"])
+        self.api("/ai-controls", {"enabled": True}, carbon)
+        self.api("/ai-controls", {"failure": True}, carbon)
+        failed = self.finish(carbon, self.intake(carbon, ["cb-banking"], "fail"))
+        self.assertIn("AI unavailable", failed["results"][0]["screening_source"])
+        self.api("/ai-controls", {"failure": False}, carbon)
+        recovered = self.finish(carbon, self.intake(carbon, ["cb-banking"], "restore"))
+        self.assertFalse(recovered["results"][0]["needs_review"])
+
+    def test_masked_input_matches_scorer_and_guest_excerpts(self):
+        profile = "si-shared"
+        item = dict(self.demo.cvs[profile])
+        name = item["identity"]["name"]
+        item["pages"] = [f"{name.upper()} | test@example.invalid | +1 202 555 0123"]
+        self.demo.cvs = {**self.demo.cvs, profile: item}
+        sent = []
+        class Scorer:
+            def score(self, staff, profile, pages):
+                sent.extend(pages)
+                return {"decision": "review"}, 0
+        self.demo.scoring_adapter = Scorer()
+        actor = self.actor("silico-us")
+        job = self.finish(actor, self.intake(actor, [profile]))
+        route = "/jobs/" + job["id"] + "/ai-input/" + profile
+        view = self.api(route, token=actor)
+        self.api(route, token=self.actor("silico-eu"), expected=404)
+        self.assertEqual(view["pages"], sent)
+        self.assertEqual(view["counts"], {"name": 2, "email": 2, "phone": 1})
+        packet = self.api("/blind-packet", {"profile": profile}, actor, expected=201)
+        token = parse_qs(urlsplit(packet["guest_path"]).query)["guest"][0]
+        guest = self.api("/guest?" + urlencode({"token": token}))
+        self.assertEqual(guest["evidence"], ["[NAME] | [EMAIL] | [PHONE]"])
+        self.assertNotIn("test@example.invalid", json.dumps(self.api("/events", token=actor)))
+
+    def test_carbon_rejection_blocks_progress_and_returns_to_the_same_reviewer(self):
+        recruiter, branch, risk = [
+            self.actor("carbon-" + role) for role in ("recruiter", "branch", "risk")
+        ]
+        self.api("/carbon/submit", {}, recruiter)
+        self.api("/carbon/reject-branch", {"reason": "Wrong role"}, recruiter, expected=403)
+        self.api("/carbon/reject-branch", {"reason": " "}, branch, expected=400)
+        rejected = self.api("/carbon/reject-branch", {"reason": "Confirm budget owner"}, branch)
+        self.assertEqual(rejected["rejection"]["reason"], "Confirm budget owner")
+        self.api("/carbon/offer", {}, recruiter, expected=409)
+        self.api("/carbon/branch", {}, branch, expected=409)
+        self.api("/carbon/resubmit", {}, branch, expected=403)
+        submitted = self.api("/carbon/resubmit", {}, recruiter)
+        self.assertEqual(submitted["stage"], "awaiting branch")
+        self.assertIsNone(submitted["rejection"])
+        self.api("/carbon/branch", {}, branch)
+        self.api("/carbon/offer", {}, recruiter)
+        rejected = self.api("/carbon/reject-risk", {"reason": "Verify offer details"}, risk)
+        self.assertEqual(rejected["stage"], "offer issued")
+        self.api("/carbon/onboard", {}, recruiter, expected=409)
+        submitted = self.api("/carbon/resubmit", {}, recruiter)
+        self.assertEqual(submitted["stage"], "offer issued")
+        self.api("/carbon/risk", {}, risk)
+        self.api("/carbon/onboard", {}, recruiter)
+        history = self.api("/carbon", token=recruiter)["history"]
+        self.assertEqual([entry["reason"] for entry in history if "reason" in entry],
+                         ["Confirm budget owner", "Verify offer details"])
+        self.assertNotIn("Verify offer details", json.dumps(self.api("/events", token=recruiter)))
+
     def test_carbon_stages_and_payroll_release(self):
         recruiter, branch, risk, payroll = [
             self.actor("carbon-" + role) for role in ("recruiter", "branch", "risk", "payroll")
         ]
+        brief = self.api("/carbon", token=branch)
+        self.assertEqual(brief["brief"]["opening"], "1 backfill")
+        self.assertEqual(brief["candidate"]["years"], 7)
+        self.assertIn("PostgreSQL", brief["candidate"]["pages"][1]["excerpt"])
+        self.assertNotIn("email", brief["candidate"])
+        self.assertIsNone(self.api("/carbon", token=payroll)["candidate"])
+        self.api("/carbon", token=self.actor("silico-us"), expected=404)
         self.api("/carbon/submit", {}, recruiter)
+        self.api("/carbon/offer", {"check_only": True}, recruiter, expected=409)
         self.api("/carbon/escalate", {}, recruiter)
         self.api("/carbon/offer", {}, recruiter, expected=409)
         self.api("/carbon/branch", {}, recruiter, expected=403)
         self.api("/carbon/branch", {}, branch)
+        self.assertTrue(self.api("/carbon/offer", {"check_only": True}, recruiter)["allowed"])
+        self.assertEqual(self.api("/carbon", token=recruiter)["stage"], "branch approved")
         self.api("/carbon/offer", {}, recruiter)
+        risk_case = self.api("/carbon", token=risk)
+        self.assertEqual(risk_case["candidate"]["name"], brief["candidate"]["name"])
+        self.assertEqual(risk_case["history"][-1]["action"], "offer")
+        self.api("/carbon/onboard", {"check_only": True}, recruiter, expected=409)
         self.api("/carbon/onboard", {}, recruiter, expected=409)
         self.api("/carbon/risk", {}, risk)
         self.api("/carbon/onboard", {}, recruiter)
@@ -139,6 +409,11 @@ class WorkflowTests(unittest.TestCase):
         result = self.api("/carbon/handoff", {}, payroll)
         self.assertEqual(result["payroll_reference"], held["payroll_reference"])
         self.assertEqual(released["payroll_reference"], held["payroll_reference"])
+        history = self.api("/carbon", token=recruiter)["history"]
+        branch = next(entry for entry in history if entry["action"] == "branch")
+        self.assertEqual(branch["role"], "branch manager")
+        self.assertEqual([entry["payroll"] for entry in history if entry["action"] in {"handoff", "unlock"}],
+                         ["held", "acknowledged", "acknowledged"])
 
     def test_blind_guest_view_and_confirmed_placement(self):
         us, eu = self.actor("silico-us"), self.actor("silico-eu")
@@ -151,6 +426,9 @@ class WorkflowTests(unittest.TestCase):
         guest_route = "/guest?" + urlencode({"token": guest_token})
         public = self.api(guest_route)
         self.assertEqual(set(public), {"brand", "profile", "focus", "experience_years", "evidence"})
+        self.assertIn("US pod fixture", packet["staff_preview"]["pod_note"])
+        self.assertNotIn(packet["staff_preview"]["name"], json.dumps(public))
+        self.assertNotIn(packet["staff_preview"]["pod_note"], json.dumps(public))
         self.assertNotIn("example.invalid", json.dumps(public))
         measurement = self.api("/blind-packet/complete", prep, us)
         self.assertEqual(self.api("/blind-packet/complete", prep, us), measurement)
@@ -160,15 +438,18 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn(prep["preparation"], json.dumps(stage_events))
         self.api("/blind-packet", {"profile": "si-us"}, eu, expected=404)
         self.api("/guest", expected=401)
-        expired = self.demo.token({"aud": "guest", "exp": 1, "scope": "redacted:read"})
+        expired = parse_qs(urlsplit(packet["expired_guest_path"]).query)["guest"][0]
         self.api("/guest?token=" + expired, expected=401)
         profile = {"profile": "si-shared"}
         self.assertEqual(self.api("/bench/roll-offs", profile, eu)["available_in_days"], 5)
         self.api("/bench/reserve", profile, eu)
         self.api("/bench/reserve", profile, us)
+        self.assertTrue(self.api("/bench/roll-offs", profile, eu)["reserved"])
+        self.assertTrue(self.api("/bench/roll-offs", profile, us)["reserved"])
         first = self.api("/bench/handoff", profile, us)
         self.assertEqual(first, self.api("/bench/handoff", profile, us))
         self.assertEqual(self.api("/bench/roll-offs", profile, eu)["status"], "confirmed placement")
+        self.assertFalse(self.api("/bench/roll-offs", profile, eu)["placed_here"])
         self.api("/bench/handoff", profile, eu, expected=409)
         events = self.api("/events", token=eu)
         self.assertEqual(events[-1]["properties"]["collision_blocks"], 1)

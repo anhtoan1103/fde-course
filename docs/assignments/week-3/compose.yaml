@@ -7,6 +7,8 @@ services:
       - "127.0.0.1:${TALENTFLOW_DEMO_PORT:-8767}:8766"
     environment:
       TALENTFLOW_DEMO_DATABASE_URL: postgresql://talentflow:talentflow-demo@db:5432/talentflow
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_CV_MODEL: ${OPENROUTER_CV_MODEL:-openai/gpt-4.1-mini}
     depends_on:
       db:
         condition: service_healthy

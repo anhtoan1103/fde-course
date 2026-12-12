@@ -1,0 +1,14 @@
+services:
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/tunnel_token"]
+    secrets:
+      - tunnel_token
+    depends_on:
+      workbench:
+        condition: service_healthy
+    restart: unless-stopped
+
+secrets:
+  tunnel_token:
+    environment: CLOUDFLARE_TUNNEL_TOKEN

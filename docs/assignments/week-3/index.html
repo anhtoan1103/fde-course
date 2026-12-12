@@ -10,8 +10,10 @@
 <body>
   <main id="staff">
     <header class="mast">
-      <div><p class="overline">TalentFlow · Week 3</p><h1>Recruiter clinic</h1></div>
-      <label for="actor">Demo role
+      <h1>TalentFlow</h1>
+      <details class="role-settings">
+        <summary>Change demo role</summary>
+        <label for="actor" class="visually-hidden">Demo role</label>
         <select id="actor">
           <option value="carbon-recruiter">Carbon Bank · Recruiter</option>
           <option value="carbon-branch">Carbon Bank · Branch manager</option>
@@ -21,12 +23,8 @@
           <option value="silico-us">Silico · US pod recruiter</option>
           <option value="silico-eu">Silico · EU pod recruiter</option>
         </select>
-      </label>
+      </details>
     </header>
-    <div class="start">
-      <strong>Start with CV screening</strong>
-      <p>Use the preselected sample CVs. Then try Carbon approvals and Silico's blind shortlist.</p>
-    </div>
     <nav aria-label="Recruiter workflows">
       <button type="button" data-view="screening" aria-current="page">CV screening</button>
       <button type="button" data-view="carbon">Carbon approvals</button>
@@ -37,21 +35,94 @@
       <div class="workspace">
         <section id="screening" class="panel">
           <h2>CV screening</h2>
-          <p id="screening-next" class="next-step">Queue the sample CVs to see how TalentFlow handles duplicate records and unreadable pages.</p>
-          <div class="actions">
-            <button type="button" id="queue" disabled>Queue selected CVs</button>
-          </div>
-          <details class="advanced">
-            <summary>Choose sample CVs or retry a batch</summary>
+          <p id="screening-next" class="next-step" role="status">Add PDFs to start screening.</p>
+          <details id="screening-settings" class="workflow-details">
+            <summary>Job requirements <span id="screening-position"></span></summary>
+          <form id="filter" class="requirements">
+            <div class="requirements-fields">
+              <div class="position-field">
+                <label for="job-preset">Position</label>
+                <select id="job-preset">
+                  <option value="data">Data Platform Engineer</option>
+                  <option value="risk">Risk Operations Analyst</option>
+                  <option value="qa">QA Engineer</option>
+                  <option value="custom">Custom requirements</option>
+                </select>
+                <button id="add-position" type="button" class="secondary">Add position</button>
+              </div>
+              <label for="years">Minimum years
+                <input id="years" type="number" value="5" min="0" max="40" required>
+              </label>
+              <details class="skill-picker" data-skill-picker="skills">
+                <summary>Required skills <span class="skill-selection"></span></summary>
+                <input id="skills" type="hidden" value="SQL, PostgreSQL">
+                <div class="skill-panel">
+                  <input type="search" aria-label="Search required skills" placeholder="Search skills" maxlength="48">
+                  <div class="skill-options"></div>
+                  <button type="button" class="secondary">Add skill</button>
+                  <p class="skill-message" role="status"></p>
+                </div>
+              </details>
+              <details class="skill-picker" data-skill-picker="preferred-skills">
+                <summary>Preferred skills <span class="skill-selection"></span></summary>
+                <input id="preferred-skills" type="hidden" value="Airflow, Docker">
+                <div class="skill-panel">
+                  <input type="search" aria-label="Search preferred skills" placeholder="Search skills" maxlength="48">
+                  <div class="skill-options"></div>
+                  <button type="button" class="secondary">Add skill</button>
+                  <p class="skill-message" role="status"></p>
+                </div>
+              </details>
+            </div>
+            <p id="position-requirements-note" role="status" hidden></p>
+            <button id="apply-filter" class="secondary" type="submit" disabled>Apply to saved results</button>
+            <details id="ai-review-settings" class="advanced" hidden>
+              <summary>Job description for AI review</summary>
+              <label for="ai-job-description">Optional description for the sample role</label>
+              <textarea id="ai-job-description" rows="3" maxlength="1200"></textarea>
+            </details>
+          </form>
+          </details>
+          <dialog id="job-choice-dialog" aria-labelledby="job-choice-title">
+            <form id="job-choice-form">
+              <h3 id="job-choice-title"></h3>
+              <label id="job-choice-label" for="job-choice-name"></label>
+              <input id="job-choice-name" type="text" required>
+              <div class="job-choice-actions">
+                <button id="cancel-job-choice" type="button" class="secondary">Cancel</button>
+                <button type="submit">Add</button>
+              </div>
+            </form>
+          </dialog>
+          <form id="cv-upload" class="cv-upload">
+            <label for="cv-files">Choose CVs</label>
+            <input id="cv-files" type="file" accept=".pdf,application/pdf" multiple aria-describedby="cv-upload-help" required disabled>
+            <button type="submit" id="upload-cvs" disabled>Upload CVs</button>
+            <p id="cv-upload-help">Up to 120 PDFs and 30 MB per batch. Each PDF can be up to 3 MB and 30 pages.</p>
+            <p id="cv-upload-selection" role="status" hidden></p>
+          </form>
+          <details class="workflow-details">
+            <summary>Sample CVs and retry</summary>
+            <button type="button" id="select-all-cvs" disabled>Run all sample CVs</button>
+            <button type="button" id="queue" class="secondary" disabled>Run selected samples</button>
             <fieldset><legend>Fixture records</legend><div id="fixtures"></div></fieldset>
             <button type="button" id="retry" class="secondary" disabled>Retry the same intake</button>
           </details>
           <div id="job" class="outcome" aria-live="polite" hidden></div>
-          <form id="filter" class="actions" hidden>
-            <label for="years">Minimum experience (years)</label>
-            <input id="years" type="number" value="0" min="0" max="40" required>
-            <button id="apply-filter" type="submit" disabled>Filter saved results</button>
-          </form>
+          <h3 id="screening-results-title" tabindex="-1" hidden>Screening results</h3>
+          <p id="screening-tab-row" hidden><a id="screening-tab" target="_blank" rel="noopener">Open this batch in another tab</a></p>
+          <p id="match-summary" aria-live="polite" hidden></p>
+          <div id="result-controls" class="result-controls" hidden>
+            <div id="result-status" class="actions" role="group" aria-label="Filter screening results">
+              <button class="secondary" type="button" data-match="all" aria-pressed="true">All</button>
+              <button class="secondary" type="button" data-match="meets" aria-pressed="false">Meets requirements</button>
+              <button class="secondary" type="button" data-match="review" aria-pressed="false">Needs review</button>
+              <button class="secondary" type="button" data-match="missing" aria-pressed="false">Requirements not met</button>
+            </div>
+            <label for="result-order">Sort
+              <select id="result-order"><option value="match">Requirements match</option><option value="years">Years of experience</option></select>
+            </label>
+          </div>
           <div id="results" class="results"></div>
           <div id="screening-review" class="actions" hidden>
             <button type="button" id="finish-screening" disabled>Confirm screening review</button>
@@ -60,12 +131,75 @@
         </section>
         <section id="carbon" class="panel" hidden>
           <h2>Carbon approvals</h2>
-          <p>Follow one requisition from branch approval through the payroll lock.</p>
-          <div id="carbon-state" class="outcome" aria-live="polite"></div>
-          <p id="carbon-next" class="next-step" aria-live="polite"></p>
-          <button type="button" id="carbon-continue" hidden></button>
+          <p id="carbon-case"></p>
+          <div class="carbon-current" id="carbon-current">
+            <p id="carbon-state" class="carbon-status" aria-live="polite"></p>
+            <h3 id="carbon-owner"></h3>
+            <p id="carbon-next"></p>
+            <p id="carbon-rejection" class="carbon-rejection" role="status" hidden></p>
+            <div class="workbench-grid carbon-review">
+              <section class="carbon-review-card" aria-labelledby="carbon-brief-title">
+                <h4 id="carbon-brief-title">Hiring request</h4>
+                <dl id="carbon-brief" class="facts"></dl>
+              </section>
+              <section id="carbon-candidate" class="carbon-review-card" aria-labelledby="carbon-candidate-title" hidden>
+                <h4 id="carbon-candidate-title">Candidate profile</h4>
+                <p id="carbon-candidate-name"></p>
+                <p id="carbon-candidate-summary"></p>
+                <p id="carbon-offer-status"></p>
+                <details id="carbon-cv">
+                  <summary id="carbon-cv-label">Read CV evidence</summary>
+                  <ul id="carbon-cv-pages"></ul>
+                </details>
+              </section>
+            </div>
+            <div class="carbon-actions">
+              <button type="button" id="carbon-continue" hidden></button>
+              <button type="button" id="carbon-reject" class="secondary reject-action" hidden></button>
+            </div>
+          </div>
+          <dialog id="carbon-reject-dialog" aria-labelledby="carbon-reject-title">
+            <form id="carbon-reject-form" class="carbon-reject-form">
+              <h3 id="carbon-reject-title"></h3>
+              <label for="carbon-reject-reason">Reason for rejection</label>
+              <textarea id="carbon-reject-reason" rows="4" maxlength="240" required></textarea>
+              <p id="carbon-reject-error" role="alert" hidden></p>
+              <div class="job-choice-actions">
+                <button id="carbon-reject-cancel" type="button" class="secondary">Cancel</button>
+                <button class="reject-confirm" type="submit">Confirm rejection</button>
+              </div>
+            </form>
+          </dialog>
+          <ol id="approval-timeline" class="approval-timeline" aria-label="Approval timeline"></ol>
+          <div class="workbench-grid carbon-evidence">
+            <section id="payroll-card" class="outcome" aria-labelledby="receipt-title">
+              <h3 id="receipt-title">Payroll receipt</h3>
+              <dl id="payroll-receipt" class="facts"></dl>
+            </section>
+            <section class="outcome" aria-labelledby="approval-log-title">
+              <h3 id="approval-log-title">Approval history</h3>
+              <p id="branch-timing"></p>
+              <ol id="approval-history" class="history"></ol>
+            </section>
+          </div>
+          <details id="carbon-role-views" class="workflow-details">
+            <summary>Demo role views and exception checks</summary>
+            <div class="carbon-role-links">
+              <a href="/?view=carbon&amp;actor=carbon-recruiter" target="_blank" rel="noopener">Recruiter</a>
+              <a href="/?view=carbon&amp;actor=carbon-branch" target="_blank" rel="noopener">Branch manager</a>
+              <a href="/?view=carbon&amp;actor=carbon-risk" target="_blank" rel="noopener">Risk reviewer</a>
+              <a href="/?view=carbon&amp;actor=carbon-payroll" target="_blank" rel="noopener">Payroll operator</a>
+            </div>
+            <div class="actions">
+              <a id="carbon-open-assignee" target="_blank" rel="noopener" hidden></a>
+              <button class="secondary" type="button" id="carbon-check-gate" hidden></button>
+              <button class="secondary" type="button" id="carbon-check-role" hidden>Test branch approval as recruiter</button>
+              <button class="secondary" type="button" id="carbon-escalate" data-step="escalate" hidden>Flag pre-offer exception</button>
+              <button class="secondary" type="button" id="carbon-retry-handoff" hidden>Retry handoff</button>
+            </div>
+            <p id="carbon-proof" class="carbon-proof" role="status" hidden></p>
           <details id="carbon-actions" class="advanced">
-            <summary>All approval actions and exception checks</summary>
+            <summary>All approval actions</summary>
             <div class="actions">
             <button type="button" data-step="submit">Submit requisition</button>
             <button type="button" data-step="branch">Approve as branch manager</button>
@@ -74,33 +208,64 @@
             <button type="button" data-step="onboard">Mark ready for payroll</button>
             <button type="button" data-step="handoff">Send to VN-PaySync</button>
             <button type="button" data-step="unlock" class="secondary">Lift mock payroll lock</button>
-            <button type="button" data-step="escalate" class="secondary">Flag early risk escalation</button>
             </div>
+          </details>
           </details>
         </section>
         <section id="silico" class="panel" hidden>
           <h2>Silico blind shortlist</h2>
-          <p id="silico-next" class="next-step">Select a profile and start packet prep to measure how long the full task takes.</p>
-          <label for="profile">Fixture profile <select id="profile"></select></label>
-          <div class="actions">
-            <button type="button" id="packet">Start packet prep</button>
+          <p id="silico-context" class="overline"></p>
+          <ol id="silico-steps" class="approval-timeline" aria-label="Silico shortlist workflow">
+            <li aria-current="step" data-state="current">Check availability</li>
+            <li>Create blind packet</li>
+            <li>Inspect guest view</li>
+            <li>Reserve in both pods</li>
+            <li>Confirm placement</li>
+          </ol>
+          <p id="silico-next" class="next-step" role="status">Choose a candidate and check their bench availability.</p>
+          <div class="silico-intake">
+            <label for="profile">Candidate <select id="profile"></select></label>
+            <button type="button" data-bench="roll-offs">Check availability</button>
+            <button type="button" id="packet" hidden>Create blind packet</button>
           </div>
-          <details class="advanced">
-            <summary>Bench availability and placement checks</summary>
+          <p id="bench-state" aria-live="polite" hidden></p>
+          <div id="packet-comparison" hidden>
+            <section class="outcome">
+              <h3 id="client-preview-title" tabindex="-1">Client preview</h3>
+              <div id="preview"></div>
+              <div class="actions">
+                <p id="guest-row" hidden><a id="guest-link" target="_blank" rel="noopener noreferrer">Open signed guest view</a> · expires after 5 demo minutes</p>
+                <button type="button" id="packet-ready">Mark preview reviewed</button>
+              </div>
+              <details class="workflow-details">
+                <summary>Compare with recruiter view</summary>
+                <dl id="staff-packet" class="facts"></dl>
+              </details>
+              <details class="workflow-details">
+                <summary>Test guest link expiry</summary>
+                <a id="expired-guest-link" target="_blank" rel="noopener noreferrer">Open expired guest link</a>
+              </details>
+            </section>
+          </div>
+          <section id="silico-placement" class="workflow-details" hidden>
+            <h3>Bench placement</h3>
             <div class="actions">
-            <button type="button" data-bench="roll-offs" class="secondary">Check bench roll-off</button>
-            <button type="button" data-bench="reserve" class="secondary">Mark as tentative</button>
-            <button type="button" data-bench="handoff" class="secondary">Confirm in Bench ERP</button>
+              <button type="button" data-bench="reserve" hidden>Reserve as tentative</button>
+              <button type="button" data-bench="handoff" hidden>Confirm placement</button>
+              <button type="button" id="switch-pod" class="secondary" hidden>Switch to the other pod</button>
             </div>
-          </details>
-          <div id="bench-state" class="outcome" aria-live="polite" hidden></div>
-          <div id="preview" class="outcome" hidden></div>
-          <p id="guest-row" hidden><a id="guest-link" target="_blank" rel="noopener noreferrer">Open read-only guest view</a> · expires after 5 demo minutes</p>
+          </section>
         </section>
       </div>
-      <section class="panel console" aria-labelledby="events-title">
+      <details class="panel console">
+        <summary>Demo controls and live events</summary>
+        <fieldset id="tenant-controls" hidden>
+          <legend id="tenant-control-label">AI controls</legend>
+          <label><input type="checkbox" id="ai-enabled"> Enable AI screening</label>
+          <label><input type="checkbox" id="ai-failure"> Simulate scorer failure</label>
+          <p>Applies to new sample screenings for this client. Uploaded PDFs use local keyword screening.</p>
+        </fieldset>
         <div class="console-header">
-          <h2 id="events-title">Live events</h2>
           <button id="refresh" type="button" class="secondary">Refresh</button>
         </div>
         <pre id="latest-event" class="latest-event">Run a demo step to see its JSON here.</pre>
@@ -108,7 +273,7 @@
           <summary>Recent JSON events</summary>
           <pre id="events">[]</pre>
         </details>
-      </section>
+      </details>
     </div>
   </main>
   <main id="guest" hidden>

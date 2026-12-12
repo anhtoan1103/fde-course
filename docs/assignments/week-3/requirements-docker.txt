@@ -1,1 +1,2 @@
 psycopg[binary]==3.2.13
+pypdf==7.3.0
