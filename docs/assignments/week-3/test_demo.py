@@ -231,6 +231,33 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(session("silico-us")["cv_counts"], expected)
         self.assertEqual(session("silico-eu")["cv_counts"]["new_uploads"], 0)
 
+    def test_run_all_screens_13_carbon_samples_and_two_new_uploads(self):
+        from zipfile import ZipFile
+
+        token = self.actor("carbon-recruiter")
+        samples = Path(__file__).parent / "samples"
+        with ZipFile(samples / "pragmati-demo-10-cvs.zip") as archive:
+            files = [(name, archive.read(name)) for name in archive.namelist()[:2]]
+        batch_files = files + [files[0], ("existing.pdf", (samples / "cb-data-engineer.pdf").read_bytes())]
+        body = b"".join(f'--cv\r\nContent-Disposition: form-data; name="files"; filename="{name}"\r\n\r\n'.encode()
+                        + pdf + b"\r\n" for name, pdf in batch_files) + b"--cv--\r\n"
+        request = Request(self.url + "/api/batches/upload", data=body, headers={
+            "Content-Type": "multipart/form-data; boundary=cv", "Idempotency-Key": "upload",
+            "Authorization": "Bearer " + token,
+        })
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(json.load(response)["cv_counts"], {"samples": 13, "new_uploads": 2})
+        job = self.finish(token, self.api("/batches/workspace", {}, token, "all", expected=202))
+        self.assertEqual(job["total"], 15)
+        self.assertEqual(len(job["results"]), 15)
+        uploaded = [row for row in job["results"] if row.get("uploaded")]
+        self.assertCountEqual([row["focus"] for row in uploaded], [name for name, _ in files])
+        self.assertTrue(all(row["evidence"] for row in uploaded))
+        self.assertEqual(self.api("/batches/workspace", {}, token, "all", expected=202)["id"], job["id"])
+        other = self.actor("silico-us")
+        separate = self.finish(other, self.api("/batches/workspace", {}, other, "all", expected=202))
+        self.assertFalse(any(row.get("uploaded") for row in separate["results"]))
+
     def test_retry_extracts_only_missing_pages_of_an_unchanged_pdf(self):
         from pypdf import PageObject, PdfReader, PdfWriter
 

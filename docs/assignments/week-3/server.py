@@ -372,7 +372,7 @@ class Demo:
         self.cvs, self.boards = (CVS, BOARDS) if catalog is None else catalog
         self.fixture_storage = "built-in" if catalog is None else "postgresql"
         self.upload_history = upload_history
-        self.upload_fingerprints = {}
+        self.workspace_uploads = {}
         self.fixture_fingerprints = {}
         with ZipFile(HERE / "synthetic-cvs.zip") as archive:
             for name in archive.namelist():
@@ -454,32 +454,39 @@ class Demo:
 
     def cv_counts(self, staff):
         samples = {profile for profile, item in self.cvs.items() if self.can_view_cv(staff, item)}
-        sample_files = {fingerprint for fingerprint, profiles in self.fixture_fingerprints.items()
-                        if samples.intersection(profiles)}
-        uploaded = self.upload_fingerprints.get(self.scope(staff), set())
-        return {"samples": len(samples), "new_uploads": len(uploaded - sample_files)}
+        return {"samples": len(samples), "new_uploads": len(self.workspace_uploads.get(self.scope(staff), {}))}
+
+    def queue_workspace(self, staff, key):
+        documents = {profile: item for profile, item in self.cvs.items() if self.can_view_cv(staff, item)}
+        documents.update(self.workspace_uploads.get(self.scope(staff), {}))
+        if not documents:
+            raise APIError(400, "There are no CVs in this workspace.")
+        return self.schedule_batch(staff, key, list(documents), documents, workspace=True)
 
     def mark_known_uploads(self, staff, documents):
         fingerprints = {profile.removeprefix("upload-") for profile in documents}
         scope = self.scope(staff)
-        history = self.upload_fingerprints.setdefault(scope, set())
+        library = self.workspace_uploads.setdefault(scope, {})
         if self.upload_history:
             known = self.upload_history(scope, fingerprints)
         else:
-            known = fingerprints & history
-        history.update(fingerprints)
-        known.update(fingerprint for fingerprint in fingerprints if any(
+            known = {fingerprint for fingerprint in fingerprints if "upload-" + fingerprint in library}
+        samples = {fingerprint for fingerprint in fingerprints if any(
             self.can_view_cv(staff, self.cvs[profile]) for profile in self.fixture_fingerprints.get(fingerprint, ())
-        ))
+        )}
+        for fingerprint in fingerprints - samples:
+            profile = "upload-" + fingerprint
+            library.setdefault(profile, documents[profile])
+        known.update(samples)
         for fingerprint in known:
             documents["upload-" + fingerprint]["already_on_file"] = True
         return len(known)
 
-    def schedule_batch(self, staff, key, selected, documents, *, uploaded=False):
+    def schedule_batch(self, staff, key, selected, documents, *, uploaded=False, workspace=False):
         if not isinstance(key, str) or not key.isascii() or not 1 <= len(key) <= 80:
             raise APIError(400, "A short ASCII Idempotency-Key is required")
         scope_key = self.scope(staff), key
-        fingerprint = tuple(sorted(selected))
+        fingerprint = ("workspace",) if workspace else tuple(sorted(selected))
         prior = self.keys.get(scope_key)
         if prior:
             if prior[0] != fingerprint:
@@ -523,13 +530,13 @@ class Demo:
         time.sleep(0.35)
         job = self.jobs[identifier]
         for profile, item in documents.items():
-            uploaded = "pdf" in item
+            uploaded = profile.startswith("upload-")
             fingerprint = profile if uploaded else hashlib.sha256(json.dumps(item["pages"]).encode()).hexdigest()
             cache_key = self.scope(staff), profile, fingerprint, "parser-v1"
             with self.lock:
                 controls = self.ai_controls[staff.tenant].copy()
                 unavailable = not uploaded and (not controls["enabled"] or controls["failure"])
-                cached = None if unavailable else self.cache.get(cache_key)
+                cached = None if unavailable else item.get("screened", self.cache.get(cache_key))
             hit = cached is not None
             cost = 0
             lab_failed = False
@@ -570,6 +577,10 @@ class Demo:
                     with self.lock:
                         self.cache[cache_key] = row
             with self.lock:
+                library = self.workspace_uploads.get(self.scope(staff), {})
+                if uploaded and not replace and library.get(profile) is item and "pdf" in item:
+                    # Keep page evidence for future batches without retaining the uploaded PDF.
+                    library[profile] = {"focus": item["focus"], "screened": row}
                 result = dict(row, focus=item["focus"], reviewed=False,
                               already_on_file=item.get("already_on_file", False))
                 if replace:
@@ -1170,6 +1181,8 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 3 and parts[:2] == ["api", "jobs"]:
                 return 200, demo.job(staff, parts[2])
         elif method == "POST":
+            if parts == ["api", "batches", "workspace"]:
+                return 202, demo.queue_workspace(staff, self.headers.get("Idempotency-Key"))
             if parts == ["api", "batches"]:
                 return 202, demo.queue(staff, self.headers.get("Idempotency-Key"), body.get("selected"))
             if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "filter":

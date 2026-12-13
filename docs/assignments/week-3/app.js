@@ -467,6 +467,8 @@ async function applyCarbonStep(step, body = {}) {
 }
 
 function showCvCounts({ samples, new_uploads }) {
+  byId("select-all-cvs").disabled = samples + new_uploads === 0;
+  byId("select-all-cvs").textContent = "Run all workspace CVs (" + (samples + new_uploads) + ")";
   byId("workspace-cv-count").textContent = (samples + new_uploads) + " unique CVs in this workspace · "
     + samples + " samples + " + new_uploads + " new uploads since the demo started";
 }
@@ -549,7 +551,6 @@ async function selectRole() {
     });
     byId("fixtures").replaceChildren(...checkboxes);
     byId("queue").disabled = fixtures.length === 0;
-    byId("select-all-cvs").disabled = fixtures.length === 0;
     byId("cv-files").value = "";
     byId("cv-upload-selection").hidden = true;
     byId("cv-files").disabled = false;
@@ -1161,7 +1162,7 @@ if (guest) {
     }
     const metadata = body instanceof FormData
       ? body.getAll("files").map(file => [file.name, file.size, file.lastModified].join(":")).sort()
-      : [...body.selected].sort();
+      : [...(body.selected ?? [])].sort();
     const bytes = new TextEncoder().encode(JSON.stringify([path, metadata]));
     const signature = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
       value => value.toString(16).padStart(2, "0")).join("");
@@ -1224,9 +1225,7 @@ if (guest) {
     await submitCvBatch("/batches", { selected });
   });
   action(byId("select-all-cvs"), async () => {
-    const checkboxes = [...document.querySelectorAll("#fixtures input[type=checkbox]")];
-    for (const box of checkboxes) box.checked = true;
-    await submitCvBatch("/batches", { selected: checkboxes.map(box => box.value) });
+    await submitCvBatch("/batches/workspace", {});
   });
   action(byId("retry"), async () => {
     const session = state.session;
