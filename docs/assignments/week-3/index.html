@@ -9,6 +9,7 @@
 </head>
 <body>
   <main id="staff">
+    <div class="workspace-sidebar">
     <header class="mast">
       <h1>TalentFlow</h1>
       <details class="role-settings">
@@ -31,6 +32,7 @@
       <button type="button" id="returns-nav" data-view="returns" hidden>Returned requests</button>
       <button type="button" data-view="silico">Silico blind shortlist</button>
     </nav>
+    </div>
     <p class="status" id="message" role="status">Connecting to the local mock backend…</p>
     <div class="layout">
       <div class="workspace">
@@ -143,7 +145,7 @@
             <h3>Previous returns</h3>
             <ul id="returns-list"></ul>
           </section>
-          <a href="/?view=carbon&amp;actor=carbon-recruiter">Open Carbon approvals</a>
+          <a class="returns-back" href="/?view=carbon&amp;actor=carbon-recruiter">Open Carbon approvals <span aria-hidden="true">→</span></a>
         </section>
         <section id="carbon" class="panel" hidden>
           <h2>Carbon approvals</h2>

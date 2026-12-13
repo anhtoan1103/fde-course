@@ -30,6 +30,11 @@ test("recruiter tracks branch and risk returns from a separate page", async (t) 
     await reviewer.getByLabel("Reason for rejection").fill(reason);
     await reviewer.locator('#carbon-reject-form button[type="submit"]').click();
     await recruiter.locator("#return-request").getByText(reason).waitFor();
+    for (const width of [390, 1366]) {
+      await recruiter.setViewportSize({ width, height: 768 });
+      assert.ok(await recruiter.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+      assert.ok(await recruiter.locator("#return-resubmit").isVisible());
+    }
     assert.equal(await reviewer.locator("#returns-nav").isVisible(), false);
     await recruiter.locator("#return-resubmit").click();
     await recruiter.getByText("No requests need your attention.").waitFor();

@@ -366,8 +366,11 @@ function renderReturns(row) {
   const previous = history.filter(event => event.action === "reject-branch" || event.action === "reject-risk");
   if (rejection) previous.pop();
   byId("returns-history").hidden = !previous.length;
-  byId("returns-list").replaceChildren(...previous.reverse().map(event =>
-    node("li", position + " · Resubmitted to " + event.role + " · " + event.reason)));
+  byId("returns-list").replaceChildren(...previous.reverse().map(event => {
+    const item = node("li");
+    item.append(node("strong", position), node("small", "Resubmitted to " + event.role), node("p", event.reason));
+    return item;
+  }));
 }
 
 function carbonState(row) {
