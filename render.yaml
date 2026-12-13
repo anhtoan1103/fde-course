@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: pragmati-ats-demo
+    runtime: docker
+    plan: free
+    branch: main
+    rootDir: docs/assignments/week-3
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "8766"
