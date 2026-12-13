@@ -28,6 +28,7 @@
     <nav aria-label="Recruiter workflows">
       <button type="button" data-view="screening" aria-current="page">CV screening</button>
       <button type="button" data-view="carbon">Carbon approvals</button>
+      <button type="button" id="returns-nav" data-view="returns" hidden>Returned requests</button>
       <button type="button" data-view="silico">Silico blind shortlist</button>
     </nav>
     <p class="status" id="message" role="status">Connecting to the local mock backend…</p>
@@ -129,6 +130,20 @@
             <button type="button" id="finish-screening" disabled>Confirm screening review</button>
             <span id="screening-review-note"></span>
           </div>
+        </section>
+        <section id="returns" class="panel" hidden>
+          <h2>Returned requests</h2>
+          <p id="returns-summary" role="status"></p>
+          <article class="carbon-review-card" id="return-request" hidden>
+            <h3 id="return-position"></h3>
+            <dl class="facts" id="return-details"></dl>
+            <button type="button" id="return-resubmit">Resubmit for review</button>
+          </article>
+          <section id="returns-history" hidden>
+            <h3>Previous returns</h3>
+            <ul id="returns-list"></ul>
+          </section>
+          <a href="/?view=carbon&amp;actor=carbon-recruiter">Open Carbon approvals</a>
         </section>
         <section id="carbon" class="panel" hidden>
           <h2>Carbon approvals</h2>

@@ -285,6 +285,13 @@ function showView(view) {
 }
 
 async function openWorkflow(view) {
+  if (view === "returns") {
+    if (state.actor === "carbon-recruiter") {
+      showView(view);
+      await refreshCarbon();
+    }
+    return;
+  }
   if (view !== "screening" && state.tenant !== view) {
     byId("actor").value = view === "carbon" ? "carbon-recruiter" : "silico-us";
     await selectRole();
@@ -345,11 +352,30 @@ async function refreshCarbon() {
   if (session === state.session && revision === state.carbonRevision) carbonState(row);
 }
 
+function renderReturns(row) {
+  const { brief, history, rejection } = row;
+  const position = brief.reference + " · " + brief.position;
+  byId("returns-nav").textContent = rejection ? "Returned requests (1)" : "Returned requests";
+  byId("returns-summary").textContent = rejection ? "1 request needs your attention." : "No requests need your attention.";
+  byId("return-request").hidden = !rejection;
+  if (rejection) {
+    byId("return-position").textContent = position;
+    renderFacts("return-details", [["Returned by", rejection.role], ["Reason", rejection.reason]]);
+    byId("return-resubmit").textContent = "Resubmit to " + rejection.role;
+  }
+  const previous = history.filter(event => event.action === "reject-branch" || event.action === "reject-risk");
+  if (rejection) previous.pop();
+  byId("returns-history").hidden = !previous.length;
+  byId("returns-list").replaceChildren(...previous.reverse().map(event =>
+    node("li", position + " · Resubmitted to " + event.role + " · " + event.reason)));
+}
+
 function carbonState(row) {
   if (state.carbonRenderActor === state.actor && JSON.stringify(state.carbonRow) === JSON.stringify(row)) return;
   state.carbonRow = row;
   state.carbonRenderActor = state.actor;
   const { brief, candidate, history, rejection } = row;
+  if (state.actor === "carbon-recruiter") renderReturns(row);
   byId("carbon-case").textContent = brief.reference + " · " + brief.position + " · Carbon Bank";
   renderFacts("carbon-brief", [
     ["Position", brief.position], ["Team", brief.team], ["Headcount", brief.opening], ["Hiring reason", brief.reason],
@@ -420,7 +446,7 @@ function carbonState(row) {
   setOutcome("carbon-next", instruction);
   button.textContent = assigned ? label : "Switch to " + roleName;
   if (!assigned) {
-    assignee.href = "/?view=carbon&actor=" + actor;
+    assignee.href = "/?view=" + (rejection ? "returns" : "carbon") + "&actor=" + actor;
     assignee.textContent = "Open " + roleName + " view";
     assignee.hidden = false;
   }
@@ -453,6 +479,8 @@ async function selectRole() {
   byId("upload-cvs").disabled = true;
   byId("cv-files").disabled = true;
   const actorId = selector.value;
+  byId("returns-nav").hidden = actorId !== "carbon-recruiter";
+  if (actorId !== "carbon-recruiter" && !byId("returns").hidden) showView("screening");
   if (actorId !== state.actor) {
     state.carbonRow = null;
     state.carbonRenderActor = "";
@@ -527,7 +555,8 @@ async function selectRole() {
     if (profiles.has(previousProfile)) byId("profile").value = previousProfile;
     byId("silico-context").textContent = actor.tenant === "silico" ? "Silico · " + actor.pod.toUpperCase() + " pod" : "";
     const active = document.querySelector('[data-view][aria-current="page"]');
-    if (active.dataset.view !== "screening" && active.dataset.view !== state.tenant) showView("screening");
+    if (active.dataset.view !== "screening" && active.dataset.view !== state.tenant &&
+        !(active.dataset.view === "returns" && actorId === "carbon-recruiter")) showView("screening");
     if (saved?.pending) {
       try {
         const pendingJob = await api("/batches/lookup?key=" + encodeURIComponent(saved.pending.key));
@@ -1031,6 +1060,10 @@ if (guest) {
     byId("actor").value = rememberedActor;
   }
   const validActor = Array.from(byId("actor").options).some(option => option.value === launchActor);
+  if (launch.get("view") === "returns" && launchActor === "carbon-recruiter") {
+    byId("actor").value = launchActor;
+    showView("returns");
+  }
   if (launch.get("view") === "carbon" && launchActor?.startsWith("carbon-") && validActor) {
     byId("actor").value = launchActor;
     showView("carbon");
@@ -1228,6 +1261,7 @@ if (guest) {
   for (const button of document.querySelectorAll("[data-step]")) {
     action(button, () => applyCarbonStep(button.dataset.step));
   }
+  action(byId("return-resubmit"), () => applyCarbonStep("resubmit"));
   action(byId("carbon-continue"), async () => {
     if (!state.carbonNext) return;
     const [step, actor] = state.carbonNext;
@@ -1235,6 +1269,7 @@ if (guest) {
     else {
       byId("actor").value = actor;
       await selectRole();
+      if (step === "resubmit" && state.actor === "carbon-recruiter") showView("returns");
     }
   });
   const rejectDialog = byId("carbon-reject-dialog");
@@ -1306,7 +1341,8 @@ if (guest) {
       : "Retry returned a different receipt. Check the payroll history.");
   });
   window.setInterval(() => {
-    if (document.hidden || byId("carbon").hidden || byId("actor").disabled || state.tenant !== "carbon") return;
+    if (document.hidden || byId("actor").disabled || state.tenant !== "carbon") return;
+    if (byId("carbon").hidden && byId("returns").hidden && state.actor !== "carbon-recruiter") return;
     refreshCarbon().catch(error => message(error.message, true));
   }, 2000);
   action(byId("packet"), async () => {
