@@ -190,6 +190,7 @@ class WorkflowTests(unittest.TestCase):
             queued = json.load(response)
         self.assertEqual(queued["duplicates"], 4)
         self.assertEqual(queued["already_on_file"], 2)
+        self.assertEqual(queued["cv_counts"]["new_uploads"], 0)
         job = self.finish(recruiter, queued)
         with urlopen(request, timeout=5) as response:
             self.assertEqual(json.load(response)["id"], job["id"])
@@ -211,6 +212,24 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(rows[1]["missing_pages"], [1, 2, 3, 4, 5])
         self.api("/jobs/" + job["id"], token=self.actor("silico-us"), expected=404)
         self.assertNotIn("cb-data-engineer.pdf", json.dumps(self.api("/events", token=recruiter)))
+
+    def test_workspace_count_tracks_distinct_new_uploads_across_batches(self):
+        def session(actor):
+            return self.api("/session", {"actor": actor})
+
+        before = session("silico-us")
+        pdf = (Path(__file__).parent / "samples" / "new-cv-minh-an-tran.pdf").read_bytes()
+        body = b'--test\r\nContent-Disposition: form-data; name="files"; filename="new.pdf"\r\n\r\n' + pdf + b"\r\n--test--\r\n"
+        expected = {**before["cv_counts"], "new_uploads": 1}
+        for key in ("first", "first", "second"):
+            request = Request(self.url + "/api/batches/upload", data=body, headers={
+                "Content-Type": "multipart/form-data; boundary=test", "Idempotency-Key": key,
+                "Authorization": "Bearer " + before["token"],
+            })
+            with urlopen(request, timeout=5) as response:
+                self.assertEqual(json.load(response)["cv_counts"], expected)
+        self.assertEqual(session("silico-us")["cv_counts"], expected)
+        self.assertEqual(session("silico-eu")["cv_counts"]["new_uploads"], 0)
 
     def test_retry_extracts_only_missing_pages_of_an_unchanged_pdf(self):
         from pypdf import PageObject, PdfReader, PdfWriter

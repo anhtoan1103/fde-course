@@ -449,17 +449,25 @@ class Demo:
             identifier = "upload-" + hashlib.sha256(raw).hexdigest()
             selected.append(identifier)
             documents.setdefault(identifier, {"focus": filename, "pdf": raw})
-        return self.schedule_batch(staff, key, selected, documents, uploaded=True)
+        job = self.schedule_batch(staff, key, selected, documents, uploaded=True)
+        return {**job, "cv_counts": self.cv_counts(staff)}
+
+    def cv_counts(self, staff):
+        samples = {profile for profile, item in self.cvs.items() if self.can_view_cv(staff, item)}
+        sample_files = {fingerprint for fingerprint, profiles in self.fixture_fingerprints.items()
+                        if samples.intersection(profiles)}
+        uploaded = self.upload_fingerprints.get(self.scope(staff), set())
+        return {"samples": len(samples), "new_uploads": len(uploaded - sample_files)}
 
     def mark_known_uploads(self, staff, documents):
         fingerprints = {profile.removeprefix("upload-") for profile in documents}
         scope = self.scope(staff)
+        history = self.upload_fingerprints.setdefault(scope, set())
         if self.upload_history:
             known = self.upload_history(scope, fingerprints)
         else:
-            history = self.upload_fingerprints.setdefault(scope, set())
             known = fingerprints & history
-            history.update(fingerprints)
+        history.update(fingerprints)
         known.update(fingerprint for fingerprint in fingerprints if any(
             self.can_view_cv(staff, self.cvs[profile]) for profile in self.fixture_fingerprints.get(fingerprint, ())
         ))
@@ -1115,7 +1123,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise APIError(400, "Unknown demo role")
             actor = ACTORS[name]
             return 200, {"token": demo.token({"aud": "staff", "sub": name, "exp": int(time.time()) + 3600}),
-                         "tenant": actor.tenant, "role": actor.role, "pod": actor.pod,
+                         "tenant": actor.tenant, "role": actor.role, "pod": actor.pod, "cv_counts": demo.cv_counts(actor),
                          "ai_review": self.local_ai_enabled(), "can_set_controls": self.local_controls() and actor.role == "recruiter",
                          "ai_controls": demo.ai_controls[actor.tenant]}
         if method == "GET" and parts == ["api", "guest"]:

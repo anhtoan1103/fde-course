@@ -437,6 +437,11 @@ async function applyCarbonStep(step, body = {}) {
   return row;
 }
 
+function showCvCounts({ samples, new_uploads }) {
+  byId("workspace-cv-count").textContent = (samples + new_uploads) + " unique CVs in this workspace · "
+    + samples + " samples + " + new_uploads + " new uploads since the demo started";
+}
+
 async function selectRole() {
   const selector = byId("actor");
   const previousProfile = byId("profile").value;
@@ -468,6 +473,7 @@ async function selectRole() {
   try {
     const actor = await api("/session", { body: { actor: actorId }, authenticate: false });
     state.token = actor.token;
+    showCvCounts(actor.cv_counts);
     state.tenant = actor.tenant;
     byId("tenant-controls").hidden = !actor.can_set_controls;
     byId("tenant-control-label").textContent = (actor.tenant === "carbon" ? "Carbon Bank" : "Silico") + " AI controls";
@@ -1138,6 +1144,7 @@ if (guest) {
     if (screeningStorage(actor).pending?.key === key) rememberScreening(actor, { job: job.id, pending: null });
     if (session !== state.session) return;
     savePositionRequirements(requirements);
+    if (job.cv_counts) showCvCounts(job.cv_counts);
     state.lastIntake = { path, body, key };
     byId("retry").disabled = false;
     if (body instanceof FormData) {
