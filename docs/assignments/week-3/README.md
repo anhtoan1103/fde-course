@@ -40,6 +40,10 @@ Choose **CV screening**, select the PDFs, then click **Upload CVs**.
 | [Scanned CV](samples/cb-scan-only.pdf) | Upload this image-only PDF to see the manual review path. |
 | [Full synthetic CV catalog](synthetic-cvs.zip) | Extract the ZIP, then choose PDFs from the tenant and source folders. It contains 29 source records for 24 candidates. |
 
+## Share a screened upload with a Silico client
+
+Choose a Silico recruiter and upload a PDF under **CV screening**. Select **Create blind profile** on the screening result. Compare the extracted pages with the guest preview and open the guest link. The guest can request an interview. The recruiter can revoke the link. The guest receives supported skill labels, page numbers and any stated years of experience. Bench availability for an uploaded CV is unverified.
+
 ## Showcase the Silico interview and offer lock
 
 1. In **Silico blind shortlist**, choose the shared Platform engineering candidate in the US pod. Check availability, create a blind packet and open the guest link.

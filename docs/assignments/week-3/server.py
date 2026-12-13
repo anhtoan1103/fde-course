@@ -889,24 +889,55 @@ class Demo:
         if entry is not None and entry["profile"] != profile:
             raise APIError(409, "Start a new preparation for the changed profile")
         counts = dict.fromkeys(("name", "email", "phone"), 0)
-        self.check_submittal(staff, profile)
-        packet_id = uuid4().hex
         projection = {
             "brand": "Silico · Blind technical shortlist",
             "profile": "Candidate A", "focus": item["focus"], "experience_years": item["years"],
             "evidence": [mask_text(line, item["identity"], counts)[0] for line in item["pages"] if line],
         }
+        packet = self.issue_packet(staff, profile, projection, started)
+        if entry is not None:
+            entry["generated"] = True
+        packet["staff_preview"] = {"name": item["identity"]["name"], "contact": item["identity"]["email"],
+                                   "pod_note": item["pod_notes"].get(staff.pod)}
+        return packet
+
+    def uploaded_packet(self, staff, job_id, profile):
+        started = time.monotonic()
+        self.silico_only(staff)
+        job = self.job(staff, job_id)
+        row = next((r for r in job["results"] if r["id"] == profile and r.get("uploaded")), None)
+        if not row:
+            raise APIError(404, "Uploaded CV unavailable.")
+        if job.get("replacement") or job["status"] != "complete" or (row["needs_review"] and not row["reviewed"]):
+            raise APIError(409, "Finish screening and review flagged pages first.")
+        # Only controlled labels and page numbers enter the guest response.
+        skills = ("SQL", "PostgreSQL", "Airflow", "Python", "Docker", "Kubernetes", "Terraform", "dbt",
+                  "Oracle", "Java", "Go", "TypeScript", "Playwright", "regression", "payments", "contract tests",
+                  "incident response", "audit evidence", "reconciliation", "Figma", "prototyping", "usability testing")
+        evidence = []
+        for page in row["evidence"]:
+            labels = [skill for skill in skills if re.search(r"\b" + re.escape(skill) + r"\b", page["excerpt"], re.I)]
+            if labels:
+                evidence.append(f"Page {page['page']} mentions " + ", ".join(labels) + ".")
+        if not evidence:
+            raise APIError(409, "No supported skill found in the readable pages for a blind profile.")
+        projection = {"brand": "Silico · Blind technical shortlist", "profile": "Candidate A",
+                      "focus": "Skills from uploaded CV", "experience_years": row["years"], "evidence": evidence}
+        packet = self.issue_packet(staff, profile, projection, started)
+        self.packet.pop(row.get("upload_packet_id"), None)
+        row["upload_packet_id"] = packet["packet_id"]
+        return packet
+
+    def issue_packet(self, staff, profile, projection, started):
+        self.check_submittal(staff, profile)
+        packet_id = uuid4().hex
         self.packet[packet_id] = staff, profile, projection
         guest_claims = {"aud": "guest", "scope": "shortlist:review", "id": packet_id, "tenant": staff.tenant,
                         "pod": staff.pod, "exp": int(time.time()) + 72 * 3600}
         token = self.token(guest_claims)
         self.event("blind_packet_created", "create blind CV", staff,
                    duration_sec=round(time.monotonic() - started, 6), raw_identity_fields=0)
-        if entry is not None:
-            entry["generated"] = True
-        staff_preview = {"name": item["identity"]["name"], "contact": item["identity"]["email"],
-                         "pod_note": item["pod_notes"].get(staff.pod)}
-        return {"preview": projection, "staff_preview": staff_preview, "packet_id": packet_id,
+        return {"preview": projection, "packet_id": packet_id,
                 "guest_path": f"/?guest={token}", "expires_in_sec": 72 * 3600,
                 "expired_guest_path": "/?guest=" + self.token(dict(guest_claims, exp=1))}
 
@@ -949,6 +980,12 @@ class Demo:
         if not packet or packet[0] != staff:
             raise APIError(404, "Guest packet unavailable")
         del self.packet[packet_id]
+        if packet[1].startswith("upload-"):
+            for job in self.jobs.values():
+                if job["scope"] == self.scope(staff):
+                    for row in job["results"]:
+                        if row.get("upload_packet_id") == packet_id:
+                            del row["upload_packet_id"]
         self.event("guest_link_revoked", "revoke guest access", staff)
         return {"revoked": True}
 
@@ -1181,6 +1218,8 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 3 and parts[:2] == ["api", "jobs"]:
                 return 200, demo.job(staff, parts[2])
         elif method == "POST":
+            if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "blind-profile":
+                return 201, demo.uploaded_packet(staff, parts[2], body.get("profile"))
             if parts == ["api", "batches", "workspace"]:
                 return 202, demo.queue_workspace(staff, self.headers.get("Idempotency-Key"))
             if parts == ["api", "batches"]:

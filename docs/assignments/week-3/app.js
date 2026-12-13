@@ -685,6 +685,44 @@ function renderResults() {
     }
     if (row.private_note) card.append(node("p", "Private pod note: " + row.private_note));
     card.append(evidence);
+    if (row.uploaded && state.tenant === "silico") {
+      const jobId = state.job;
+      const create = node("button", row.upload_packet_id ? "Replace blind profile link" : "Create blind profile");
+      create.type = "button";
+      const review = node("div", undefined, "workbench-grid");
+      const source = node("section");
+      source.append(evidence);
+      const guestPreview = node("section", undefined, "result");
+      guestPreview.hidden = true;
+      const controls = node("div", undefined, "actions");
+      controls.append(create);
+      review.append(source, guestPreview);
+      card.append(review, controls);
+      const revoke = node("button", "Revoke guest link", "secondary");
+      revoke.type = "button";
+      revoke.hidden = !row.upload_packet_id;
+      const open = node("a", "Open guest link");
+      open.target = "_blank";
+      open.rel = "noopener noreferrer";
+      open.hidden = true;
+      controls.append(open, revoke);
+      action(create, async () => {
+        const packet = await api("/jobs/" + jobId + "/blind-profile", { body: {profile: row.id} });
+        row.upload_packet_id = packet.packet_id;
+        evidence.open = true;
+        blindView(guestPreview, packet.preview);
+        open.href = packet.guest_path;
+        open.hidden = revoke.hidden = false;
+        create.textContent = "Replace blind profile link";
+      });
+      action(revoke, async () => {
+        await api("/blind-packet/" + row.upload_packet_id + "/revoke", { body: {} });
+        delete row.upload_packet_id;
+        open.hidden = revoke.hidden = guestPreview.hidden = true;
+        create.textContent = "Create blind profile";
+      });
+      card.append(node("p", "Bench availability unverified for uploaded CVs."));
+    }
     if (!row.uploaded) {
       const panel = node("details", undefined, "workflow-details");
       panel.append(node("summary", "Preview masked AI input"));
@@ -1023,7 +1061,8 @@ function showBenchStatus(data) {
 function blindView(target, packet) {
   const list = node("ul");
   for (const excerpt of packet.evidence) list.append(node("li", excerpt));
-  const heading = node("h3", packet.profile + " · " + packet.focus + " · " + packet.experience_years + " years");
+  const experience = packet.experience_years == null ? "Experience unverified" : packet.experience_years + " years";
+  const heading = node("h3", packet.profile + " · " + packet.focus + " · " + experience);
   if (target.id === "preview") {
     const evidence = node("details", undefined, "workflow-details");
     evidence.append(node("summary", "Read shortlist evidence"), list);

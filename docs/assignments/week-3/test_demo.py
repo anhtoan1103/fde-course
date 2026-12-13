@@ -231,6 +231,31 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(session("silico-us")["cv_counts"], expected)
         self.assertEqual(session("silico-eu")["cv_counts"]["new_uploads"], 0)
 
+    def test_uploaded_blind_profile_only_shares_supported_skills_and_page_numbers(self):
+        from server import ACTORS
+
+        us = self.actor("silico-us")
+        text = "Jules Lin | jules@example.invalid | github.com/jules | 6 years of experience with PostgreSQL."
+        with patch("server.read_cv_pdf", return_value=([text], None)):
+            with self.demo.lock:
+                batch = self.demo.upload_batch(ACTORS["silico-us"], "blind-test", [("Jules-Lin.pdf", b"fixture")])
+            job = self.finish(us, batch)
+        route = "/jobs/" + job["id"] + "/blind-profile"
+        selection = {"profile": job["results"][0]["id"]}
+        self.api(route, selection, self.actor("silico-eu"), expected=404)
+        self.api(route, selection, self.actor("carbon-recruiter"), expected=403)
+        packet = self.api(route, selection, us, expected=201)
+        token = parse_qs(urlsplit(packet["guest_path"]).query)["guest"][0]
+        guest = self.api("/guest?token=" + token)
+        self.assertEqual(guest, packet["preview"])
+        self.assertEqual(guest["evidence"], ["Page 1 mentions PostgreSQL."])
+        self.assertEqual(guest["experience_years"], 6)
+        for private in ("Jules", "example.invalid", "github.com"):
+            self.assertNotIn(private, json.dumps(guest))
+        self.api("/guest/interview", {"token": token, "signal": "Technical depth"})
+        self.api("/blind-packet/" + packet["packet_id"] + "/revoke", {}, us)
+        self.api("/guest?token=" + token, expected=404)
+
     def test_run_all_screens_13_carbon_samples_and_two_new_uploads(self):
         from zipfile import ZipFile
 
