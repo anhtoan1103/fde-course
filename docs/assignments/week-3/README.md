@@ -27,6 +27,8 @@ Test `https://demo.toan.uk` in a private window. Confirm Access requires sign-in
 
 ## Showcase controls
 
+For keyless access in the hosted UI, set `OPENROUTER_DEMO_KEY` in the Render service environment and deploy. Use a dedicated key with a spending limit. Any visitor who chooses a recruiter role can use that budget for sample reviews. The server keeps the key out of browser responses. Remove the variable and redeploy to restore the per-request prompt.
+
 On Render, each recruiter tab has separate AI simulation settings for each client. Reloading resets the switches. For a live model review, enter your own OpenRouter API key on a readable sample card and select **Find evidence with AI**. The demo server uses the key for that request and sends masked sample text and job criteria to OpenRouter. Your provider account may incur charges. The switches and manual fallback work without a key.
 
 Open **Demo controls and live events** as a recruiter. Each tenant has its own AI switch and failure drill. Run a new sample batch after changing a switch. Uploaded PDFs continue to use local keyword screening. For a sample CV, **Preview masked AI input** shows the text prepared for the scorer and **Open sample PDF** opens the original. The review event records whether the recruiter requested the sample PDF before reviewing it. Silico guest excerpts mask known candidate names, email addresses and common phone formats. Review other identifying details before sharing.

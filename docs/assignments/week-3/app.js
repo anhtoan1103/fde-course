@@ -508,7 +508,7 @@ async function selectRole() {
   try {
     const actor = await api("/session", { body: { actor: actorId, tab: demoTab }, authenticate: false });
     state.reviewKeyRequired = actor.review_key_required;
-    byId("ai-control-scope").textContent = actor.review_key_required
+    byId("ai-control-scope").textContent = actor.tab_controls
       ? "Simulation for this tab and client. Run a new sample batch after changing a switch."
       : "Applies to new sample screenings for this client.";
     state.token = actor.token;

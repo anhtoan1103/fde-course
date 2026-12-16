@@ -347,7 +347,7 @@ class OpenRouterCVReview:
 
 
 class Demo:
-    def __init__(self, scoring_adapter=None, *, catalog=None, cv_review=None, upload_history=None):
+    def __init__(self, scoring_adapter=None, *, catalog=None, cv_review=None, upload_history=None, hosted_review=None):
         self.secret = secrets.token_bytes(32)
         self.lock = threading.RLock()
         self.pool = ThreadPoolExecutor(max_workers=2)
@@ -370,6 +370,7 @@ class Demo:
         self.scoring_adapter = scoring_adapter
         self.ai_controls = {tenant: {"enabled": True, "failure": False} for tenant in ("carbon", "silico")}
         self.cv_review = cv_review
+        self.hosted_review = hosted_review
         self.cvs, self.boards = (CVS, BOARDS) if catalog is None else catalog
         self.fixture_storage = "built-in" if catalog is None else "postgresql"
         self.upload_history = upload_history
@@ -1148,9 +1149,12 @@ class Handler(BaseHTTPRequestHandler):
                     if staff.role != "recruiter":
                         raise APIError(403, "Switch to a recruiter to review CV evidence.")
                     key = self.headers.get("X-OpenRouter-Key", "").strip()
-                    if not re.fullmatch(r"sk-or-[a-zA-Z0-9_-]{12,180}", key):
+                    if not key and demo.hosted_review:
+                        reviewer = demo.hosted_review
+                    elif re.fullmatch(r"sk-or-[a-zA-Z0-9_-]{12,180}", key):
+                        reviewer = OpenRouterCVReview(key, "openai/gpt-4.1-mini")
+                    else:
                         raise APIError(400, "Enter a valid OpenRouter key for this review.")
-                    reviewer = OpenRouterCVReview(key, "openai/gpt-4.1-mini")
                 elif not self.local_ai_enabled():
                     raise APIError(404, "AI review is unavailable.")
                 self.reply(200, demo.review_cv_evidence(staff, parts[2], body, reviewer))
@@ -1195,7 +1199,8 @@ class Handler(BaseHTTPRequestHandler):
             remote_review = bool(tab) and actor.role == "recruiter"
             return 200, {"token": demo.token({"aud": "staff", "sub": name, "tab": tab, "exp": int(time.time()) + 3600}),
                          "tenant": actor.tenant, "role": actor.role, "pod": actor.pod, "cv_counts": demo.cv_counts(actor),
-                         "ai_review": remote_review or self.local_ai_enabled(), "review_key_required": remote_review,
+                         "ai_review": remote_review or self.local_ai_enabled(), "tab_controls": bool(tab),
+                         "review_key_required": remote_review and not demo.hosted_review,
                          "can_set_controls": actor.role == "recruiter", "ai_controls": demo.controls_for(actor)}
         if method == "GET" and parts == ["api", "guest"]:
             return 200, demo.read_packet(query.get("token", [""])[0])
@@ -1310,7 +1315,9 @@ def main():
                 raise APIError(503, "Upload history is temporarily unavailable. Try again shortly.") from None
     key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     cv_review = OpenRouterCVReview(key, os.environ.get("OPENROUTER_CV_MODEL") or "openai/gpt-4.1-mini") if key else None
-    demo = Demo(scorer, catalog=catalog, cv_review=cv_review, upload_history=upload_history)
+    demo_key = os.environ.get("OPENROUTER_DEMO_KEY", "").strip()
+    hosted_review = OpenRouterCVReview(demo_key, "openai/gpt-4.1-mini") if demo_key else None
+    demo = Demo(scorer, catalog=catalog, cv_review=cv_review, upload_history=upload_history, hosted_review=hosted_review)
     with create_server(args.port, demo, args.host) as server:
         print(f"TalentFlow Week 3 demo: http://{args.host}:{server.server_port}", flush=True)
         try:

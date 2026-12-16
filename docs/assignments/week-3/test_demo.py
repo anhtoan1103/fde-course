@@ -196,6 +196,17 @@ class WorkflowTests(unittest.TestCase):
                 provider.assert_called_once()
             self.api(route, body, second, expected=400)
             self.assertNotIn("sk-or-test-request-only", json.dumps(self.api("/events", token=second)))
+            from server import OpenRouterCVReview
+            self.demo.hosted_review = OpenRouterCVReview("demo-secret", "openai/gpt-4.1-mini")
+            hosted = self.api("/session", {"actor": "carbon-recruiter"})
+            self.assertFalse(hosted["review_key_required"])
+            self.assertTrue(hosted["ai_review"])
+            self.assertNotIn("demo-secret", json.dumps(hosted))
+            with patch.object(self.demo.hosted_review, "review", return_value=([], 0)) as provider:
+                self.api(route, body, first, expected=409)
+                self.api(route, body, self.actor("carbon-payroll"), expected=403)
+                self.api(route, body, hosted["token"])
+                provider.assert_called_once()
 
     def test_pdf_upload_extracts_pages_and_reuses_the_batch(self):
         recruiter = self.actor("carbon-recruiter")
