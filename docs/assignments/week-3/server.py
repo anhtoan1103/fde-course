@@ -4,7 +4,7 @@ import argparse
 import base64
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from email import policy
 from email.parser import BytesParser
 import hashlib
@@ -99,6 +99,7 @@ class Staff:
     tenant: str
     role: str
     pod: str = "internal"
+    demo_tab: str = field(default="", compare=False)
 
 
 ACTORS = {
@@ -381,6 +382,12 @@ class Demo:
                     fingerprint = hashlib.sha256(archive.read(name)).hexdigest()
                     self.fixture_fingerprints.setdefault(fingerprint, set()).add(profile)
 
+    def controls_for(self, staff):
+        if not staff.demo_tab:
+            return self.ai_controls[staff.tenant]
+        key = (staff.tenant, staff.demo_tab)
+        return self.ai_controls.setdefault(key, {"enabled": True, "failure": False})
+
     def token(self, claims):
         encoded = base64.urlsafe_b64encode(json.dumps(claims, separators=(",", ":")).encode()).decode().rstrip("=")
         body = f"{JWT_HEADER}.{encoded}"
@@ -534,7 +541,7 @@ class Demo:
             fingerprint = profile if uploaded else hashlib.sha256(json.dumps(item["pages"]).encode()).hexdigest()
             cache_key = self.scope(staff), profile, fingerprint, "parser-v1"
             with self.lock:
-                controls = self.ai_controls[staff.tenant].copy()
+                controls = self.controls_for(staff).copy()
                 unavailable = not uploaded and (not controls["enabled"] or controls["failure"])
                 cached = None if unavailable else item.get("screened", self.cache.get(cache_key))
             hit = cached is not None
@@ -681,8 +688,9 @@ class Demo:
         sample = CVS.get(row["id"])
         return bool(sample and not sample["executive"] and not row["needs_review"] and row["evidence"])
 
-    def review_cv_evidence(self, staff, job_id, body):
-        if not self.cv_review:
+    def review_cv_evidence(self, staff, job_id, body, reviewer=None):
+        reviewer = reviewer or self.cv_review
+        if not reviewer:
             raise APIError(503, "OpenRouter is not configured.")
         profile = body.get("profile")
         title, description = body.get("position"), body.get("description", "")
@@ -704,13 +712,13 @@ class Demo:
                 raise APIError(404, "Candidate is unavailable in this intake job.")
             if not self.ai_review_eligible(row):
                 raise APIError(400, "AI review is available for fully readable, standard demo CVs.")
-            controls = self.ai_controls[staff.tenant]
+            controls = self.controls_for(staff)
             if not controls["enabled"] or controls["failure"]:
                 raise APIError(409, "AI is unavailable for this tenant. Continue with manual review.")
             safe_pages, _ = masked_pages(self.visible(staff, profile), row["evidence"])
             pages = {page["page"]: page["excerpt"] for page in safe_pages}
         start = time.monotonic()
-        citations, cost = self.cv_review.review({"position": title, "description": description}, criteria, pages)
+        citations, cost = reviewer.review({"position": title, "description": description}, criteria, pages)
         verified = {}
         for citation in citations:
             index, page, quote = citation.get("index"), citation.get("page"), citation.get("quote")
@@ -723,7 +731,7 @@ class Demo:
         with self.lock:
             self.event("cv_ai_reviewed", "review CV evidence", staff, latency_ms=round((time.monotonic() - start) * 1000, 3),
                        token_cost_usd=cost, verified_count=len(verified), criterion_count=len(criteria))
-        return {"model": self.cv_review.model, "criteria": [
+        return {"model": reviewer.model, "criteria": [
             dict(criterion, evidence=verified.get(index)) for index, criterion in enumerate(criteria)
         ]}
 
@@ -1134,9 +1142,18 @@ class Handler(BaseHTTPRequestHandler):
                 return
             body = self.body() if method == "POST" else {}
             if method == "POST" and len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "ai-review":
-                if not self.local_ai_enabled():
-                    raise APIError(404, "AI review is enabled only on the local workbench.")
-                self.reply(200, demo.review_cv_evidence(self.staff_session(), parts[2], body))
+                staff = self.staff_session()
+                reviewer = None
+                if staff.demo_tab:
+                    if staff.role != "recruiter":
+                        raise APIError(403, "Switch to a recruiter to review CV evidence.")
+                    key = self.headers.get("X-OpenRouter-Key", "").strip()
+                    if not re.fullmatch(r"sk-or-[a-zA-Z0-9_-]{12,180}", key):
+                        raise APIError(400, "Enter a valid OpenRouter key for this review.")
+                    reviewer = OpenRouterCVReview(key, "openai/gpt-4.1-mini")
+                elif not self.local_ai_enabled():
+                    raise APIError(404, "AI review is unavailable.")
+                self.reply(200, demo.review_cv_evidence(staff, parts[2], body, reviewer))
                 return
             with demo.lock:
                 status, result = self.api(method, parts, body, parse_qs(path.query))
@@ -1161,7 +1178,7 @@ class Handler(BaseHTTPRequestHandler):
     def staff_session(self):
         header = self.headers.get("Authorization", "")
         claims = self.demo.claims(header.removeprefix("Bearer "), "staff")
-        return ACTORS[claims["sub"]]
+        return replace(ACTORS[claims["sub"]], demo_tab=claims.get("tab", ""))
 
     def api(self, method, parts, body, query):
         demo = self.demo
@@ -1169,11 +1186,17 @@ class Handler(BaseHTTPRequestHandler):
             name = body.get("actor")
             if not isinstance(name, str) or name not in ACTORS:
                 raise APIError(400, "Unknown demo role")
-            actor = ACTORS[name]
-            return 200, {"token": demo.token({"aud": "staff", "sub": name, "exp": int(time.time()) + 3600}),
+            tab = ""
+            if not self.local_controls():
+                tab = body.get("tab")
+                if not isinstance(tab, str) or not re.fullmatch("[a-f0-9]{32}", tab):
+                    tab = uuid4().hex
+            actor = replace(ACTORS[name], demo_tab=tab)
+            remote_review = bool(tab) and actor.role == "recruiter"
+            return 200, {"token": demo.token({"aud": "staff", "sub": name, "tab": tab, "exp": int(time.time()) + 3600}),
                          "tenant": actor.tenant, "role": actor.role, "pod": actor.pod, "cv_counts": demo.cv_counts(actor),
-                         "ai_review": self.local_ai_enabled(), "can_set_controls": self.local_controls() and actor.role == "recruiter",
-                         "ai_controls": demo.ai_controls[actor.tenant]}
+                         "ai_review": remote_review or self.local_ai_enabled(), "review_key_required": remote_review,
+                         "can_set_controls": actor.role == "recruiter", "ai_controls": demo.controls_for(actor)}
         if method == "GET" and parts == ["api", "guest"]:
             return 200, demo.read_packet(query.get("token", [""])[0])
         if method == "POST" and parts == ["api", "guest", "interview"]:
@@ -1182,13 +1205,13 @@ class Handler(BaseHTTPRequestHandler):
         if method == "POST" and len(parts) == 4 and parts[:2] == ["api", "blind-packet"] and parts[3] == "revoke":
             return 200, demo.revoke_packet(staff, parts[2])
         if method == "POST" and parts == ["api", "ai-controls"]:
-            if staff.role != "recruiter" or not self.local_controls():
-                raise APIError(403, "Only a local demo recruiter can change these controls.")
+            if staff.role != "recruiter":
+                raise APIError(403, "Only a recruiter can change these controls.")
             if len(body) != 1 or not set(body) <= {"enabled", "failure"} or type(next(iter(body.values()))) is not bool:
                 raise APIError(400, "Choose one AI control and a boolean value.")
-            demo.ai_controls[staff.tenant].update(body)
+            demo.controls_for(staff).update(body)
             demo.event("ai_controls_changed", "change tenant AI settings", staff, **body)
-            return 200, demo.ai_controls[staff.tenant]
+            return 200, demo.controls_for(staff)
         if method == "GET" and len(parts) == 5 and parts[1] == "jobs" and parts[3] in ("ai-input", "pdf"):
             job = demo.job(staff, parts[2])
             row = next((r for r in job["results"] if r["id"] == parts[4]), None)

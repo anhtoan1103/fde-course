@@ -25,7 +25,9 @@ Remove-Item Env:CLOUDFLARE_TUNNEL_TOKEN
 
 Test `https://demo.toan.uk` in a private window. Confirm Access requires sign-in, then verify that an allowed email can open the demo. Authorized visitors share the single synthetic demo workspace and can switch demo roles. Keep the computer and Docker running while the link is in use.
 
-## Local showcase controls
+## Showcase controls
+
+On Render, each recruiter tab has separate AI simulation settings for each client. Reloading resets the switches. For a live model review, enter your own OpenRouter API key on a readable sample card and select **Find evidence with AI**. The demo server uses the key for that request and sends masked sample text and job criteria to OpenRouter. Your provider account may incur charges. The switches and manual fallback work without a key.
 
 Open **Demo controls and live events** as a recruiter. Each tenant has its own AI switch and failure drill. Run a new sample batch after changing a switch. Uploaded PDFs continue to use local keyword screening. For a sample CV, **Preview masked AI input** shows the text prepared for the scorer and **Open sample PDF** opens the original. The review event records whether the recruiter requested the sample PDF before reviewing it. Silico guest excerpts mask known candidate names, email addresses and common phone formats. Review other identifying details before sharing.
 

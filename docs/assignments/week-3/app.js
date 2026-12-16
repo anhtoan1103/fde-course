@@ -5,6 +5,7 @@ const guest = new URLSearchParams(location.search).get("guest");
 const state = { token: "", tenant: "", actor: "", carbonNext: null, carbonRow: null, carbonRenderActor: "", carbonRevision: 0, job: null, lastIntake: null,
   preparation: null, session: 0, screenedResults: [], matchFilter: "all", appliedRequirements: null };
 const screeningByRole = new Map();
+const demoTab = crypto.randomUUID().replaceAll("-", "");
 let filterRevision = 0;
 const recruiterDecisionLabels = { shortlist: "Recommend for shortlist", hold: "Needs review", decline: "Do not shortlist" };
 const requirementFields = ["job-preset", "years", "skills", "preferred-skills"];
@@ -241,8 +242,9 @@ function resetSkillPickers() {
   updatePositionNote();
 }
 
-async function api(path, { body, key, authenticate = true } = {}) {
+async function api(path, { body, key, reviewKey, authenticate = true } = {}) {
   const headers = {};
+  if (reviewKey) headers["X-OpenRouter-Key"] = reviewKey;
   if (authenticate && state.token) headers.Authorization = "Bearer " + state.token;
   if (key) headers["Idempotency-Key"] = key;
   const multipart = body instanceof FormData;
@@ -504,7 +506,11 @@ async function selectRole() {
   const saved = { ...screeningStorage(actorId), ...screeningByRole.get(actorId) };
   const session = ++state.session;
   try {
-    const actor = await api("/session", { body: { actor: actorId }, authenticate: false });
+    const actor = await api("/session", { body: { actor: actorId, tab: demoTab }, authenticate: false });
+    state.reviewKeyRequired = actor.review_key_required;
+    byId("ai-control-scope").textContent = actor.review_key_required
+      ? "Simulation for this tab and client. Run a new sample batch after changing a switch."
+      : "Applies to new sample screenings for this client.";
     state.token = actor.token;
     showCvCounts(actor.cv_counts);
     state.tenant = actor.tenant;
@@ -876,6 +882,14 @@ function aiReviewPanel(profile, title, openCitation) {
   button.type = "button";
   const summary = node("p");
   summary.setAttribute("role", "status");
+  const keyInput = node("input");
+  if (state.reviewKeyRequired) {
+    keyInput.type = "password";
+    keyInput.autocomplete = "off";
+    keyInput.placeholder = "OpenRouter API key";
+    keyInput.setAttribute("aria-label", "OpenRouter API key");
+    panel.append(node("p", "This review sends masked sample pages and job criteria to OpenRouter through the demo server. Your key is used for one request. Provider charges may apply."), keyInput);
+  }
   panel.append(button, summary);
   action(button, async () => {
     const { minimum_years, required_skills, preferred_skills } = readRequirements();
@@ -886,10 +900,17 @@ function aiReviewPanel(profile, title, openCitation) {
       summary.textContent = "Apply the current requirements before running AI review.";
       return;
     }
+    const reviewKey = keyInput.value.trim();
+    if (state.reviewKeyRequired && !reviewKey) {
+      summary.textContent = "Enter your OpenRouter API key to run this review.";
+      keyInput.focus();
+      return;
+    }
+    keyInput.value = "";
     panel.querySelector("ul")?.remove();
     summary.textContent = "Checking CV evidence with OpenRouter…";
     try {
-      const result = await api("/jobs/" + state.job + "/ai-review", { body: {
+      const result = await api("/jobs/" + state.job + "/ai-review", { reviewKey, body: {
         profile, position: title, description: byId("ai-job-description").value,
         required_skills, preferred_skills,
       } });

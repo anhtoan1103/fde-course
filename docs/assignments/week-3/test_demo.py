@@ -29,8 +29,9 @@ class WorkflowTests(unittest.TestCase):
         self.thread.join()
         self.demo.pool.shutdown()
 
-    def api(self, path, body=None, token=None, key=None, expected=200):
-        headers = {"Content-Type": "application/json"}
+    def api(self, path, body=None, token=None, key=None, expected=200, headers=None):
+        extra = headers or {}
+        headers = {"Content-Type": "application/json", **extra}
         if token:
             headers["Authorization"] = "Bearer " + token
         if key:
@@ -173,6 +174,28 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(event["event_name"], "cv_ai_reviewed")
         self.assertEqual(event["properties"]["verified_count"], 1)
         self.assertNotIn("data quality checks", json.dumps(event))
+
+    def test_remote_demo_controls_and_request_scoped_ai(self):
+        with patch("server.Handler.local_controls", return_value=False):
+            session = self.api("/session", {"actor": "carbon-recruiter"})
+            self.assertTrue(session["review_key_required"])
+            first = session["token"]
+            second = self.actor("carbon-recruiter")
+            self.api("/ai-controls", {"enabled": False}, first)
+            off = self.finish(first, self.intake(first, ["cb-data-engineer"], "disabled"))
+            self.assertIn("AI off", off["results"][0]["screening_source"])
+            job = self.finish(second, self.intake(second, ["cb-data-engineer"], "enabled"))
+            self.assertFalse(job["results"][0]["needs_review"])
+            route = f"/jobs/{job['id']}/ai-review"
+            body = {"profile": "cb-data-engineer", "position": "Data Engineer", "required_skills": ["SQL"]}
+            self.api(route, body, second, expected=400)
+            headers = {"X-OpenRouter-Key": "sk-or-test-request-only"}
+            with patch("server.OpenRouterCVReview.review", return_value=([], 0)) as provider:
+                self.api(route, body, first, expected=409, headers=headers)
+                self.api(route, body, second, headers=headers)
+                provider.assert_called_once()
+            self.api(route, body, second, expected=400)
+            self.assertNotIn("sk-or-test-request-only", json.dumps(self.api("/events", token=second)))
 
     def test_pdf_upload_extracts_pages_and_reuses_the_batch(self):
         recruiter = self.actor("carbon-recruiter")
