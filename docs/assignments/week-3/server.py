@@ -1334,7 +1334,8 @@ def main():
     key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     cv_review = OpenRouterCVReview(key, os.environ.get("OPENROUTER_CV_MODEL") or "openai/gpt-4.1-mini") if key else None
     demo_key = os.environ.get("OPENROUTER_DEMO_KEY", "").strip()
-    hosted_review = OpenRouterCVReview(demo_key, "openai/gpt-4.1-mini") if demo_key else None
+    hosted_model = os.environ.get("OPENROUTER_CV_MODEL") or "deepseek/deepseek-v4.1-flash-1017"
+    hosted_review = OpenRouterCVReview(demo_key, hosted_model) if demo_key else None
     demo = Demo(scorer, catalog=catalog, cv_review=cv_review, upload_history=upload_history, hosted_review=hosted_review)
     with create_server(args.port, demo, args.host) as server:
         print(f"TalentFlow Week 3 demo: http://{args.host}:{server.server_port}", flush=True)
