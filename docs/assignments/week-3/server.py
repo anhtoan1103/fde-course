@@ -693,15 +693,16 @@ class Demo:
     def ai_pages(self, staff, row):
         if not row.get("uploaded"):
             return masked_pages(self.visible(staff, row["id"]), row["evidence"])
-        # Uploaded documents have no trusted identity field. Exclude the header and contact lines.
-        first_line = row["evidence"][0]["excerpt"].strip().splitlines()[0]
+        # Extraction flattens each page. Remove contact tokens without dropping the entire page.
+        first_page = row["evidence"][0]["excerpt"]
+        email = EMAIL_PATTERN.search(first_page)
+        header = first_page[:email.start()].strip() if email and email.start() <= 100 else ""
         pages = []
         for page in row["evidence"]:
-            lines = [line for line in page["excerpt"].splitlines()
-                     if not re.search(r"@|https?://|www\.|linkedin\.com|github\.com|\b(?:salary|CCCD|passport)\b", line, re.I)]
-            text = "\n".join(lines)
-            if 3 <= len(first_line) <= 65:
-                text = re.sub(re.escape(first_line), "[HEADER]", text, flags=re.I)
+            text = re.sub(r"(?:https?://|www\.|linkedin\.com/|github\.com/)\S+", "[LINK]", page["excerpt"], flags=re.I)
+            text = re.sub(r"\b(?:salary|CCCD|passport)\b.{0,40}", "[PRIVATE]", text, flags=re.I)
+            if header and text.startswith(header):
+                text = "[HEADER]" + text[len(header):]
             pages.append({"page": page["page"], "excerpt": text})
         return masked_pages({}, pages)
 

@@ -245,6 +245,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(rows[0]["ai_eligible"])
         self.assertFalse(rows[1]["ai_eligible"])
         preview = self.api(f"/jobs/{job['id']}/ai-input/{rows[0]['id']}", token=recruiter)
+        self.assertIn("PostgreSQL", preview["pages"][1]["excerpt"])
+        self.assertNotIn("@example.invalid", json.dumps(preview))
         route = f"/jobs/{job['id']}/ai-review"
         body = {"profile": rows[0]["id"], "position": "Data Engineer", "required_skills": ["SQL"]}
         from server import OpenRouterCVReview
