@@ -687,7 +687,23 @@ class Demo:
     @staticmethod
     def ai_review_eligible(row):
         sample = CVS.get(row["id"])
-        return bool(sample and not sample["executive"] and not row["needs_review"] and row["evidence"])
+        allowed = row.get("uploaded") or (sample and not sample["executive"])
+        return bool(allowed and not row["needs_review"] and row["evidence"])
+
+    def ai_pages(self, staff, row):
+        if not row.get("uploaded"):
+            return masked_pages(self.visible(staff, row["id"]), row["evidence"])
+        # Uploaded documents have no trusted identity field. Exclude the header and contact lines.
+        first_line = row["evidence"][0]["excerpt"].strip().splitlines()[0]
+        pages = []
+        for page in row["evidence"]:
+            lines = [line for line in page["excerpt"].splitlines()
+                     if not re.search(r"@|https?://|www\.|linkedin\.com|github\.com|\b(?:salary|CCCD|passport)\b", line, re.I)]
+            text = "\n".join(lines)
+            if 3 <= len(first_line) <= 65:
+                text = re.sub(re.escape(first_line), "[HEADER]", text, flags=re.I)
+            pages.append({"page": page["page"], "excerpt": text})
+        return masked_pages({}, pages)
 
     def review_cv_evidence(self, staff, job_id, body, reviewer=None):
         reviewer = reviewer or self.cv_review
@@ -712,11 +728,13 @@ class Demo:
             if row is None:
                 raise APIError(404, "Candidate is unavailable in this intake job.")
             if not self.ai_review_eligible(row):
-                raise APIError(400, "AI review is available for fully readable, standard demo CVs.")
+                raise APIError(400, "AI review requires a fully readable, non-executive CV.")
             controls = self.controls_for(staff)
             if not controls["enabled"] or controls["failure"]:
                 raise APIError(409, "AI is unavailable for this tenant. Continue with manual review.")
-            safe_pages, _ = masked_pages(self.visible(staff, profile), row["evidence"])
+            if row.get("uploaded") and body.get("confirmed_upload") is not True:
+                raise APIError(400, "Review the text before sending it to OpenRouter.")
+            safe_pages, _ = self.ai_pages(staff, row)
             pages = {page["page"]: page["excerpt"] for page in safe_pages}
         start = time.monotonic()
         citations, cost = reviewer.review({"position": title, "description": description}, criteria, pages)
@@ -1220,7 +1238,7 @@ class Handler(BaseHTTPRequestHandler):
         if method == "GET" and len(parts) == 5 and parts[1] == "jobs" and parts[3] in ("ai-input", "pdf"):
             job = demo.job(staff, parts[2])
             row = next((r for r in job["results"] if r["id"] == parts[4]), None)
-            if not row or row.get("uploaded"):
+            if not row or (row.get("uploaded") and (parts[3] == "pdf" or not demo.ai_review_eligible(row))):
                 raise APIError(404, "This preview is available for sample CVs only.")
             if parts[3] == "pdf":
                 item = demo.visible(staff, row["id"])
@@ -1230,7 +1248,7 @@ class Handler(BaseHTTPRequestHandler):
                 row["pdf_requested"] = True
                 demo.event("full_cv_opened", "open sample PDF", staff)
                 return 200, pdf
-            pages, counts = masked_pages(demo.visible(staff, row["id"]), row["evidence"])
+            pages, counts = demo.ai_pages(staff, row)
             demo.event("pii_masked", "preview masked sample input", staff, **counts)
             return 200, {"pages": pages, "counts": counts}
         if method == "GET":

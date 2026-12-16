@@ -242,7 +242,18 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(rows[0]["years"], 7)
         self.assertTrue(rows[0]["already_on_file"])
         self.assertEqual(rows[0]["job_match"]["skills"][0]["pages"], [2])
-        self.assertFalse(rows[0]["ai_eligible"])
+        self.assertTrue(rows[0]["ai_eligible"])
+        self.assertFalse(rows[1]["ai_eligible"])
+        preview = self.api(f"/jobs/{job['id']}/ai-input/{rows[0]['id']}", token=recruiter)
+        route = f"/jobs/{job['id']}/ai-review"
+        body = {"profile": rows[0]["id"], "position": "Data Engineer", "required_skills": ["SQL"]}
+        from server import OpenRouterCVReview
+        self.demo.cv_review = OpenRouterCVReview("test", "test-model")
+        with patch.object(self.demo.cv_review, "review", return_value=([], 0)) as provider:
+            self.api(route, body, recruiter, expected=400)
+            self.api(route, dict(body, confirmed_upload=True), recruiter)
+            provider.assert_called_once()
+            self.assertEqual(provider.call_args.args[2], {p["page"]: p["excerpt"] for p in preview["pages"]})
         self.assertEqual(rows[1]["missing_pages"], [1, 2, 3, 4, 5])
         self.api("/jobs/" + job["id"], token=self.actor("silico-us"), expected=404)
         self.assertNotIn("cb-data-engineer.pdf", json.dumps(self.api("/events", token=recruiter)))

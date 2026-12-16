@@ -27,7 +27,7 @@ Test `https://demo.toan.uk` in a private window. Confirm Access requires sign-in
 
 ## Showcase controls
 
-For keyless access in the hosted UI, set `OPENROUTER_DEMO_KEY` in the Render service environment and deploy. Use a dedicated key with a spending limit. Any visitor who chooses a recruiter role can use that budget for sample reviews. The server keeps the key out of browser responses. Remove the variable and redeploy to restore the per-request prompt.
+For keyless access in the hosted UI, set `OPENROUTER_DEMO_KEY` in the Render service environment and deploy. Use a dedicated key with a spending limit. Any visitor who chooses a recruiter role can use that budget for CV reviews. The server keeps the key out of browser responses. Remove the variable and redeploy to restore the per-request prompt.
 
 On Render, each recruiter tab has separate AI simulation settings for each client. Reloading resets the switches. For a live model review, enter your own OpenRouter API key on a readable sample card and select **Find evidence with AI**. The demo server uses the key for that request and sends masked sample text and job criteria to OpenRouter. Your provider account may incur charges. The switches and manual fallback work without a key.
 
@@ -67,7 +67,7 @@ To try one CV on its own, choose **Carbon Bank · Recruiter**, expand **Choose s
 
 To try an extraction failure, select **Operations analyst (scan only) · Referral** from the same list. The [five-page scan](samples/cb-scan-only.pdf) has no text layer. The worker records the unreadable pages and routes the CV to manual review without scoring it.
 
-For the upload walkthrough, choose both sample PDF files above and click **Upload CVs**. The workbench accepts up to 120 PDFs and 30 MB per batch. Each PDF can be up to 3 MB and 30 pages. It reads the text by page in the background and keeps the results in the running demo. Scan-only PDFs go to **Needs review**. The upload path uses local keyword screening, and **Find evidence with AI** is available on the built-in sample records.
+For the upload walkthrough, choose both sample PDF files above and click **Upload CVs**. The workbench accepts up to 120 PDFs and 30 MB per batch. Each PDF can be up to 3 MB and 30 pages. It reads the text by page in the background and keeps the results in the running demo. Scan-only PDFs go to **Needs review**. For a fully readable upload, click **Find evidence with AI**. Inspect the extracted text for personal details before choosing **Send to OpenRouter**. Initial keyword screening runs locally on the server.
 
 The batch status shows **duplicates merged** for identical files within one upload. A file that exactly matches an accessible seed CV or an earlier upload also displays **Duplicate CV · already on file**. Docker keeps file fingerprints for later duplicate checks. **Saved CV results reused** appears when the workbench can reuse an extraction from its current session.
 

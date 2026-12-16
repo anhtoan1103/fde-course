@@ -670,6 +670,9 @@ function renderResults() {
       });
       return citation;
     };
+    if (row.ai_eligible && !byId("ai-review-settings").hidden && match.skills.length + match.preferred.length) {
+      card.append(aiReviewPanel(row, title, openCitation));
+    }
     for (const [label, skills] of [["Required", match.skills], ["Preferred", match.preferred]]) {
       if (!skills.length) continue;
       const found = skills.filter(skill => skill.pages.length).length;
@@ -762,9 +765,6 @@ function renderResults() {
         } catch (error) { delete panel.dataset.loaded; message(error.message, true); }
       });
       card.append(panel);
-    }
-    if (row.ai_eligible && !byId("ai-review-settings").hidden && match.skills.length + match.preferred.length) {
-      card.append(aiReviewPanel(row.id, title, openCitation));
     }
     if (!row.reviewed) {
       const review = node("button", "Record recruiter review", "secondary");
@@ -876,7 +876,9 @@ function screeningReplacement(row) {
   return details;
 }
 
-function aiReviewPanel(profile, title, openCitation) {
+function aiReviewPanel(row, title, openCitation) {
+  const profile = row.id;
+  const job = state.job;
   const panel = node("section", undefined, "ai-cv-review");
   const button = node("button", "Find evidence with AI", "secondary");
   button.type = "button";
@@ -888,10 +890,23 @@ function aiReviewPanel(profile, title, openCitation) {
     keyInput.autocomplete = "off";
     keyInput.placeholder = "OpenRouter API key";
     keyInput.setAttribute("aria-label", "OpenRouter API key");
-    panel.append(node("p", "This review sends masked sample pages and job criteria to OpenRouter through the demo server. Your key is used for one request. Provider charges may apply."), keyInput);
+    panel.append(node("p", "Your key is used for one OpenRouter request. Provider charges may apply."), keyInput);
+  }
+  const preview = node("div");
+  if (row.uploaded) {
+    panel.append(node("p", "Preview the CV text before sending it to OpenRouter."), preview);
   }
   panel.append(button, summary);
   action(button, async () => {
+    if (row.uploaded && !preview.childElementCount) {
+      const view = await api("/jobs/" + job + "/ai-input/" + encodeURIComponent(profile));
+      for (const page of view.pages) {
+        preview.append(node("strong", "Page " + page.page), node("p", page.excerpt));
+      }
+      preview.append(node("p", "Check for remaining personal details. Continue only if you can share this text and the job criteria with OpenRouter."));
+      button.textContent = "Send to OpenRouter";
+      return;
+    }
     const { minimum_years, required_skills, preferred_skills } = readRequirements();
     const applied = state.appliedRequirements;
     if (!applied || minimum_years !== applied.minimum_years ||
@@ -910,8 +925,8 @@ function aiReviewPanel(profile, title, openCitation) {
     panel.querySelector("ul")?.remove();
     summary.textContent = "Checking CV evidence with OpenRouter…";
     try {
-      const result = await api("/jobs/" + state.job + "/ai-review", { reviewKey, body: {
-        profile, position: title, description: byId("ai-job-description").value,
+      const result = await api("/jobs/" + job + "/ai-review", { reviewKey, body: {
+        profile, confirmed_upload: Boolean(row.uploaded), position: title, description: byId("ai-job-description").value,
         required_skills, preferred_skills,
       } });
       const items = node("ul");
