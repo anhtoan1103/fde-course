@@ -636,7 +636,7 @@ function renderResults() {
     if (row.reviewed) status = "Recruiter review recorded";
     else if (!row.evidence.length) status = "No readable text · request a text PDF or review manually";
     else if (row.missing_pages?.length) status = "Unreadable page · needs manual review";
-    else if (row.needs_review) status = "Scoring unavailable · needs manual review";
+    else if (row.needs_review) status = "Manual review required";
     if (row.extraction_note && !row.reviewed) status = row.extraction_note;
     card.append(node("strong", heading), node("p", status));
     if (row.version) card.append(node("p", "Current CV version " + row.version));
@@ -688,9 +688,10 @@ function renderResults() {
       card.append(checks);
     }
     if (row.missing_pages?.length) card.append(node("p", "Unreadable pages: " + row.missing_pages.join(", ")));
-    if (row.screening_source) {
+    if (row.screening_source && !(row.reviewed && row.needs_review)) {
       const score = Number.isFinite(row.match_score) ? " · score " + row.match_score : "";
-      card.append(node("p", row.screening_source + score + " · " + row.decision));
+      const decision = row.needs_review ? "" : " · " + row.decision;
+      card.append(node("p", row.screening_source + score + decision));
     }
     if (row.private_note) card.append(node("p", "Private pod note: " + row.private_note));
     card.append(evidence);
@@ -978,6 +979,7 @@ async function applyRequirements(jobId, requirements) {
 }
 
 function updateScreeningReview(job) {
+  showJobStatus(job);
   const waiting = job.results.some(row => row.needs_review && !row.reviewed);
   byId("screening-review").hidden = "review_duration_sec" in job;
   byId("finish-screening").disabled = waiting;
@@ -985,7 +987,7 @@ function updateScreeningReview(job) {
 }
 
 function showJobStatus(job) {
-  const ready = job.results.filter(result => !result.needs_review).length;
+  const ready = job.results.filter(result => !result.needs_review || result.reviewed).length;
   const status = ["Job " + job.id.slice(0, 8), job.status === "complete" ? "Complete" : "Reading CVs",
     job.results.length + "/" + job.total + " processed",
     ready + " ready", (job.results.length - ready) + " needing review", "duplicates merged: " + job.duplicates];

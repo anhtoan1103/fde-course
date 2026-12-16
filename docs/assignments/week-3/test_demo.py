@@ -421,6 +421,21 @@ class WorkflowTests(unittest.TestCase):
         events = self.api("/events", token=recruiter)
         self.assertTrue(any(event["properties"].get("lab_unavailable") for event in events))
 
+    def test_ai_failure_requires_review_but_preserves_evidenced_match(self):
+        token = self.actor("carbon-recruiter")
+        self.api("/ai-controls", {"failure": True}, token)
+        job = self.finish(token, self.intake(token, ["cb-data-engineer", "cb-scan-only"]))
+        route = "/jobs/" + job["id"]
+        criteria = {"minimum_years": 5, "required_skills": ["SQL", "PostgreSQL"]}
+        rows = self.api(route + "/filter", criteria, token)
+        self.assertEqual([row["job_match"]["status"] for row in rows], ["meets", "review"])
+        self.assertTrue(rows[0]["needs_review"])
+        self.api(route + "/complete-review", {}, token, expected=409)
+        self.api(route + "/review", {"profile": "cb-data-engineer"}, token)
+        reviewed = self.api(route + "/filter", criteria, token)[0]
+        self.assertTrue(reviewed["reviewed"])
+        self.assertEqual(reviewed["job_match"]["status"], "meets")
+
     def test_tenant_ai_controls_override_saved_scoring(self):
         carbon = self.actor("carbon-recruiter")
         silico = self.actor("silico-us")

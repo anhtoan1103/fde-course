@@ -665,7 +665,7 @@ class Demo:
                 required_matches = matches(row["evidence"], required.values())
                 preferred_matches = matches(row["evidence"], preferred_terms)
                 meets_years = minimum == 0 or (row["years"] is not None and row["years"] >= minimum)
-                if row["needs_review"] or (minimum > 0 and row["years"] is None):
+                if row["missing_pages"] or not row["evidence"] or (minimum > 0 and row["years"] is None):
                     status = "review"
                 elif meets_years and all(match["pages"] for match in required_matches):
                     status = "meets"
@@ -768,7 +768,7 @@ class Demo:
             self.event("recruiter_decision_recorded", "record recruiter decision", staff, decision=decision)
         if not row["reviewed"]:
             row["reviewed"] = True
-            properties = {"partial_parse": row["needs_review"]}
+            properties = {"partial_parse": bool(row["missing_pages"] or not row["evidence"])}
             if not row.get("uploaded"):
                 properties["pdf_requested_before_review"] = row.get("pdf_requested", False)
             self.event("candidate_reviewed", "record recruiter review", staff, **properties)
